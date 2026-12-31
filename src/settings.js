@@ -1,5 +1,7 @@
 'use strict';
 
+const { PluginSettingTab, Setting } = require('obsidian');
+
 const SETTINGS_FILTERS = Object.freeze(['全部', '使用中', '闲置', '已转卖', '已丢弃']);
 const SETTINGS_SORTS = Object.freeze(['recent', 'price', 'daily']);
 const SETTINGS_THEMES = Object.freeze(['auto', 'light', 'dark']);
@@ -57,6 +59,103 @@ function moneyText(value, unit = '￥', options = {}) {
   return p.prefix + p.text + p.suffix;
 }
 
+
+class GuwuSettingTab extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  async _commit() {
+    await this.plugin.saveSettings();
+  }
+
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    containerEl.createEl('h2', { text: '归物设置' });
+
+    new Setting(containerEl).setName('外观').setHeading();
+
+    new Setting(containerEl)
+      .setName('皮肤')
+      .setDesc('当前只有 C 半粗野大字报，其他皮肤保留扩展位。')
+      .addDropdown((d) => d
+        .addOption('C', 'C 半粗野')
+        .setValue('C')
+        .onChange(async () => {
+          this.plugin.settings.skin = 'C';
+          await this._commit();
+        }));
+
+    new Setting(containerEl)
+      .setName('明暗')
+      .setDesc('自动会跟随 Obsidian 的明暗切换。')
+      .addDropdown((d) => d
+        .addOption('auto', '自动')
+        .addOption('light', '亮')
+        .addOption('dark', '暗')
+        .setValue(this.plugin.settings.theme)
+        .onChange(async (value) => {
+          this.plugin.settings.theme = normalizeSettings({ ...this.plugin.settings, theme: value }).theme;
+          await this._commit();
+        }));
+
+    new Setting(containerEl).setName('显示').setHeading();
+
+    new Setting(containerEl)
+      .setName('默认状态筛选')
+      .setDesc('打开归物本时默认选中的筛选。')
+      .addDropdown((d) => {
+        for (const f of SETTINGS_FILTERS) d.addOption(f, f);
+        d.setValue(this.plugin.settings.defaultFilter)
+          .onChange(async (value) => {
+            this.plugin.settings.defaultFilter = normalizeSettings({ ...this.plugin.settings, defaultFilter: value }).defaultFilter;
+            await this._commit();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName('默认排序')
+      .setDesc('打开归物本时默认使用的排序。')
+      .addDropdown((d) => d
+        .addOption('recent', '最近购入')
+        .addOption('price', '投入最高')
+        .addOption('daily', '日均最高')
+        .setValue(this.plugin.settings.defaultSort)
+        .onChange(async (value) => {
+          this.plugin.settings.defaultSort = normalizeSettings({ ...this.plugin.settings, defaultSort: value }).defaultSort;
+          await this._commit();
+        }));
+
+    new Setting(containerEl)
+      .setName('金额单位')
+      .setDesc('贯通 KPI、卡片、详情和记一笔表单。')
+      .addDropdown((d) => {
+        for (const u of AMOUNT_UNITS) d.addOption(u, u);
+        d.setValue(this.plugin.settings.amountUnit)
+          .onChange(async (value) => {
+            this.plugin.settings.amountUnit = normalizeSettings({ ...this.plugin.settings, amountUnit: value }).amountUnit;
+            await this._commit();
+          });
+      });
+
+    new Setting(containerEl).setName('记一笔').setHeading();
+
+    new Setting(containerEl)
+      .setName('新增物品默认状态')
+      .setDesc('已离场的两个状态不作为新记默认状态。')
+      .addDropdown((d) => d
+        .addOption('使用中', '使用中')
+        .addOption('闲置', '闲置')
+        .setValue(this.plugin.settings.defaultStatus)
+        .onChange(async (value) => {
+          this.plugin.settings.defaultStatus = normalizeSettings({ ...this.plugin.settings, defaultStatus: value }).defaultStatus;
+          await this._commit();
+        }));
+  }
+}
+
 module.exports = {
   DEFAULT_SETTINGS,
   SETTINGS_FILTERS,
@@ -68,4 +167,5 @@ module.exports = {
   resolveTheme,
   moneyParts,
   moneyText,
+  GuwuSettingTab,
 };

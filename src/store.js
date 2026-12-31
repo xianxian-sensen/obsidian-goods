@@ -393,6 +393,20 @@ function patchAdd(content, item, options = {}) {
   return prefix + block + eol;
 }
 
+function patchInsertBefore(content, item, beforeId, options = {}) {
+  const text = typeof content === 'string' ? content : '';
+  const parsed = parseBelongings(text);
+  const normalized = normalizeItem(item);
+  assertUniqueId(parsed.items, normalized);
+  if (!beforeId) return patchAdd(text, normalized, options);
+
+  const block = findBlock(parsed, beforeId);
+  const eol = options.eol || getEol(text) || '\n';
+  const blockText = serializeItem(normalized, { ...options, eol });
+  const at = block.startOffset;
+  return text.slice(0, at) + blockText + eol + eol + text.slice(at);
+}
+
 function findBlock(parsed, id) {
   const block = parsed.blocks.find((b) => b.id === id);
   if (!block) throw new BelongingsNotFoundError(id);
@@ -608,6 +622,30 @@ class BelongingsStore {
     });
   }
 
+  async restore(item, beforeId = null) {
+    return this._enqueue(async () => {
+      if (!this.loaded) await this.load();
+      const current = await this._assertBaseUnchanged();
+      const normalized = normalizeItem(item);
+      if (this.items.some((it) => it.id === normalized.id)) {
+        throw new Error(`已存在相同 id：${normalized.id}`);
+      }
+      let expected;
+      if (beforeId) {
+        const idx = this.items.findIndex((it) => it.id === beforeId);
+        if (idx < 0) throw new BelongingsNotFoundError(beforeId);
+        expected = [...this.items.slice(0, idx), normalized, ...this.items.slice(idx)].map(cloneItem);
+      } else {
+        expected = [...this.items, normalized].map(cloneItem);
+      }
+      const eol = this.content ? getEol(this.content) : '\n';
+      const newContent = patchInsertBefore(this.content, normalized, beforeId, { eol });
+      this._verifyContent(newContent, expected);
+      await this._commit(newContent, expected, current);
+      return cloneItem(normalized);
+    });
+  }
+
   async update(item) {
     return this._enqueue(async () => {
       if (!this.loaded) await this.load();
@@ -700,6 +738,7 @@ module.exports = {
   parseBelongings,
   serializeItem,
   patchAdd,
+  patchInsertBefore,
   patchUpdate,
   patchRemove,
   sameItems,

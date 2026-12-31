@@ -514,3 +514,457 @@
     flex: 1 1 42%;
   }
 }
+/* ===== 第 4 步：弹窗 / 表单 / 流转 / 右键菜单 / 撤销条 ===== */
+.guwu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(20, 18, 14, 0.52);
+}
+
+.guwu-confirm-overlay {
+  z-index: 70;
+}
+
+.guwu-modal-panel {
+  position: relative;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border: 2px solid var(--guwu-ink);
+  border-radius: 0;
+  background: var(--guwu-paper);
+  color: var(--guwu-ink);
+  box-shadow: 7px 7px 0 var(--guwu-ink);
+}
+
+.guwu-detail-panel {
+  width: min(640px, 100%);
+  padding: 22px 24px 24px;
+}
+
+.guwu-form-panel {
+  width: min(560px, 100%);
+  padding: 20px 22px 22px;
+}
+
+.guwu-confirm-panel {
+  width: min(380px, 100%);
+  padding: 20px 22px 22px;
+}
+
+.guwu-modal-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--guwu-ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.guwu-modal-close:hover {
+  background: var(--guwu-ink);
+  color: var(--guwu-paper);
+}
+
+.guwu-modal-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.guwu-detail-head,
+.guwu-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--guwu-ink);
+}
+
+.guwu-detail-heading {
+  min-width: 0;
+}
+
+.guwu-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin-top: 16px;
+}
+
+.guwu-detail-field {
+  min-width: 0;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--guwu-line);
+}
+
+.guwu-detail-label {
+  margin-bottom: 3px;
+  color: var(--guwu-muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.guwu-detail-value {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.guwu-detail-daily {
+  color: var(--guwu-accent);
+  font-weight: 800;
+}
+
+.guwu-detail-flow-label {
+  margin-top: 16px;
+  color: var(--guwu-muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.guwu-flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 7px;
+}
+
+.guwu-flow-btn {
+  margin-left: -1.5px;
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  background: transparent;
+  padding: 9px 6px;
+  color: var(--guwu-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guwu-flow-btn:first-child {
+  margin-left: 0;
+}
+
+.guwu-flow-btn:hover {
+  color: var(--guwu-ink);
+}
+
+.guwu-flow-btn.on {
+  position: relative;
+  z-index: 1;
+  background: var(--guwu-accent);
+  color: var(--guwu-on-accent);
+  box-shadow: 2px 2px 0 var(--guwu-ink);
+  cursor: default;
+}
+
+.guwu-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--guwu-line);
+}
+
+.guwu-btn-danger {
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 14px;
+  color: var(--guwu-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guwu-btn-danger:hover {
+  background: var(--guwu-accent);
+  color: var(--guwu-on-accent);
+}
+
+.guwu-btn-plain:hover {
+  background: var(--guwu-ink);
+  color: var(--guwu-paper);
+}
+
+/* 表单 */
+.guwu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.guwu-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.guwu-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.guwu-form-label {
+  color: var(--guwu-muted);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+.guwu-input {
+  width: 100%;
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  padding: 7px 9px;
+  background: transparent;
+  color: var(--guwu-ink);
+  font-size: 13.5px;
+}
+
+.guwu-input::placeholder {
+  color: var(--guwu-muted);
+}
+
+.guwu-form-row.has-error .guwu-input {
+  border-color: var(--guwu-accent);
+}
+
+.guwu-field-error {
+  margin: 0;
+  color: var(--guwu-accent);
+  font-size: 12px;
+}
+
+.guwu-form-error {
+  margin: 0;
+  border: 1.5px solid var(--guwu-accent);
+  padding: 7px 9px;
+  color: var(--guwu-accent);
+  font-size: 12.5px;
+}
+
+.guwu-status-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+
+.guwu-status-option {
+  margin-left: -1.5px;
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 4px;
+  color: var(--guwu-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guwu-status-option:first-child {
+  margin-left: 0;
+}
+
+.guwu-status-option.on {
+  position: relative;
+  z-index: 1;
+  background: var(--guwu-accent);
+  color: var(--guwu-on-accent);
+  box-shadow: 2px 2px 0 var(--guwu-ink);
+}
+
+.guwu-exit-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 12px 14px;
+  border-left: 3px solid var(--guwu-accent);
+  background: transparent;
+}
+
+.guwu-suggest-wrap {
+  position: relative;
+}
+
+.guwu-suggest-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 2;
+  margin-top: 4px;
+  border: 1.5px solid var(--guwu-ink);
+  background: var(--guwu-paper);
+  box-shadow: 3px 3px 0 var(--guwu-ink);
+}
+
+.guwu-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--guwu-line);
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 9px;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.guwu-suggest-item:last-child {
+  border-bottom: 0;
+}
+
+.guwu-suggest-item:hover {
+  background: var(--guwu-ink);
+  color: var(--guwu-paper);
+}
+
+.guwu-suggest-item small {
+  color: var(--guwu-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.guwu-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--guwu-line);
+}
+
+.guwu-form-actions .guwu-btn-add {
+  margin-left: 0;
+}
+
+.guwu-confirm-text {
+  margin: 10px 0 0;
+  color: var(--guwu-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 桌面卡片右键菜单 */
+.guwu-context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 184px;
+  border: 1.5px solid var(--guwu-ink);
+  background: var(--guwu-paper);
+  color: var(--guwu-ink);
+  box-shadow: 4px 4px 0 var(--guwu-ink);
+  padding: 4px 0;
+}
+
+.guwu-context-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 14px;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.guwu-context-item:hover {
+  background: var(--guwu-ink);
+  color: var(--guwu-paper);
+}
+
+.guwu-context-item.is-danger {
+  color: var(--guwu-accent);
+}
+
+.guwu-context-item.is-danger:hover {
+  background: var(--guwu-accent);
+  color: var(--guwu-on-accent);
+}
+
+.guwu-context-sep {
+  margin: 4px 0;
+  border-top: 1px solid var(--guwu-line);
+}
+
+/* 撤销条 */
+.guwu-undo-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  border: 1.5px solid var(--guwu-ink);
+  background: var(--guwu-paper);
+  box-shadow: 3px 3px 0 var(--guwu-ink);
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.guwu-undo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guwu-undo-btn {
+  flex: none;
+  border: 1.5px solid var(--guwu-ink);
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 12px;
+  color: var(--guwu-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guwu-undo-btn:hover {
+  background: var(--guwu-accent);
+  color: var(--guwu-on-accent);
+}
+
+@media (max-width: 640px) {
+  .guwu-overlay {
+    padding: 12px;
+  }
+
+  .guwu-detail-panel,
+  .guwu-form-panel,
+  .guwu-confirm-panel {
+    width: 100%;
+    max-height: calc(100vh - 24px);
+    padding: 16px;
+  }
+
+  .guwu-detail-fields {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,7 +3,7 @@
 const { Plugin } = require('obsidian');
 const { BelongingsView, VIEW_TYPE } = require('./views/belongings');
 const { BelongingsStore } = require('./store');
-const { normalizeSettings } = require('./settings');
+const { normalizeSettings, GuwuSettingTab } = require('./settings');
 
 class GuwuPlugin extends Plugin {
   async onload() {
@@ -11,6 +11,7 @@ class GuwuPlugin extends Plugin {
     this.store = new BelongingsStore({ vault: this.app.vault });
 
     this.registerView(VIEW_TYPE, (leaf) => new BelongingsView(leaf, this));
+    this.addSettingTab(new GuwuSettingTab(this.app, this));
 
     this.addRibbonIcon('archive', '打开归物本', () => this.activateView());
 

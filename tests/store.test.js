@@ -11,6 +11,7 @@ const {
   parseBelongings,
   serializeItem,
   patchAdd,
+  patchInsertBefore,
   patchUpdate,
   patchRemove,
   sameItems,
@@ -581,4 +582,36 @@ test('BelongingsStore：watch 遇到外部坏文件时回调错误，旧内存�
   assert.equal(calls[0].err.line, 4);
   assert.equal(sameItems(store.getItems(), [keyboard()]), true);
   store.close();
+});
+
+test('patchInsertBefore：按指定条目之前插入，保留其余块顺序', () => {
+  const a = keyboard();
+  const b = switchItem({ id: 'b-second', name: '第二件' });
+  const restored = keyboard({ id: 'b-restored', name: '恢复件' });
+  const content = fileWith(a, b);
+  const next = patchInsertBefore(content, restored, b.id);
+  const parsed = parseBelongings(next);
+  assert.deepEqual(parsed.items.map((x) => x.id), [a.id, restored.id, b.id]);
+  assert.equal(parsed.items[1].name, '恢复件');
+});
+
+test('BelongingsStore.restore：按原位置写回，保留 id 冲突校验与旧块顺序', async () => {
+  const vault = new FakeVault();
+  await vault.createFolder('记录');
+  const a = keyboard();
+  const b = switchItem();
+  const c = keyboard({ id: 'b-third', name: '第三件', purchase_date: '2026-08-01' });
+  await vault.create(DATA_PATH, fileWith(a, b, c));
+  const store = new BelongingsStore({ vault });
+  await store.load();
+
+  await store.remove(b.id);
+  assert.deepEqual(store.getItems().map((x) => x.id), [a.id, c.id]);
+  await store.restore(b, c.id);
+  assert.deepEqual(store.getItems().map((x) => x.id), [a.id, b.id, c.id]);
+  const parsed = parseBelongings(vault.files.get(DATA_PATH).content);
+  assert.deepEqual(parsed.items.map((x) => x.id), [a.id, b.id, c.id]);
+
+  await assert.rejects(() => store.restore(a, null), /已存在相同 id/);
+  await assert.rejects(() => store.restore(keyboard({ id: 'b-missing-next' }), 'b-nope'), BelongingsNotFoundError);
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-const { ItemView, Modal, Notice, setIcon } = require('obsidian');
+const { ItemView, Notice, setIcon } = require('obsidian');
 const M = require('../model/belongings');
 const { BelongingsStore } = require('../store');
 const { normalizeSettings, resolveTheme, moneyParts, moneyText } = require('../settings');
@@ -14,6 +14,7 @@ const STATUS_CLASS = Object.freeze({
   '已丢弃': 'drop',
 });
 const EXTRA_FILTER_EXITED = '已离场';
+const UNDO_MS = 6000;
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -33,87 +34,6 @@ function safeSetIcon(el, name) {
 
 function showNotice(message) {
   if (typeof Notice === 'function') new Notice(message);
-}
-
-class QuickAddModal extends Modal {
-  constructor(app, options = {}) {
-    super(app);
-    this.options = options;
-  }
-
-  onOpen() {
-    const content = this.contentEl;
-    clear(content);
-    content.classList.add('guwu-quick-add');
-    const today = this.options.today || M.formatDate(new Date());
-
-    const nameInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '物品名称', 'aria-label': '名称' });
-    const priceInput = h('input', { type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '0', 'aria-label': '原价' });
-    const categoryInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '可不填', 'aria-label': '分类' });
-    const dateInput = h('input', { type: 'date', class: 'guwu-input', value: today, 'aria-label': '购入日期' });
-    const errorBox = h('p', { class: 'guwu-form-error', hidden: true });
-    const submitBtn = h('button', { type: 'submit', class: 'guwu-btn-add', text: '保存' });
-    const cancelBtn = h('button', { type: 'button', class: 'guwu-btn-plain', text: '取消' });
-    cancelBtn.addEventListener('click', () => this.close());
-
-    const field = (label, input) => h('label', { class: 'guwu-form-row' }, h('span', { class: 'guwu-form-label', text: label }), input);
-    const form = h('form', { class: 'guwu-form' },
-      h('h2', { class: 'guwu-form-title', text: '记一笔' }),
-      field('名称', nameInput),
-      field('原价', priceInput),
-      field('分类', categoryInput),
-      field('购入日期', dateInput),
-      errorBox,
-      h('div', { class: 'guwu-form-actions' }, cancelBtn, submitBtn),
-    );
-
-    const showError = (msg) => {
-      errorBox.textContent = msg;
-      errorBox.hidden = false;
-    };
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = nameInput.value.trim();
-      if (!name) {
-        showError('名称不能为空');
-        nameInput.focus();
-        return;
-      }
-      const rawPrice = priceInput.value.trim();
-      if (rawPrice === '') {
-        showError('请填写原价');
-        priceInput.focus();
-        return;
-      }
-      const price = Number(rawPrice);
-      if (!Number.isFinite(price) || price < 0 || price > M.MAX_PRICE) {
-        showError('原价需为 0 到 1 万亿之间的数字');
-        priceInput.focus();
-        return;
-      }
-      submitBtn.disabled = true;
-      try {
-        await this.options.onSubmit({
-          name,
-          purchase_price: price,
-          category: categoryInput.value,
-          purchase_date: dateInput.value || today,
-        });
-        this.close();
-      } catch (err) {
-        showError(err && err.message ? err.message : '保存失败');
-        submitBtn.disabled = false;
-      }
-    });
-
-    content.appendChild(form);
-    nameInput.focus();
-  }
-
-  onClose() {
-    clear(this.contentEl);
-  }
 }
 
 class BelongingsView extends ItemView {
@@ -136,6 +56,14 @@ class BelongingsView extends ItemView {
     this._unwatch = null;
     this._cssRef = null;
     this._now = () => new Date();
+    this._overlays = [];
+    this._detailEntry = null;
+    this._detailId = null;
+    this._contextMenu = null;
+    this._undoTimer = null;
+    this._undoAction = null;
+    this._docKeyHandler = null;
+    this._docClickHandler = null;
   }
 
   getViewType() {
@@ -154,6 +82,7 @@ class BelongingsView extends ItemView {
     this._settingsToState();
     this._buildSkeleton();
     this._bindEvents();
+    this._bindDocumentEvents();
     this._bindHostTheme();
     if (typeof this.store.watch === 'function') {
       this._unwatch = this.store.watch((snapshot, err) => this._onExternalChange(snapshot, err));
@@ -162,6 +91,17 @@ class BelongingsView extends ItemView {
   }
 
   async onClose() {
+    this._clearUndo();
+    this._closeContextMenu();
+    this._closeAllOverlays();
+    if (this._docKeyHandler) {
+      document.removeEventListener('keydown', this._docKeyHandler, true);
+      this._docKeyHandler = null;
+    }
+    if (this._docClickHandler) {
+      document.removeEventListener('mousedown', this._docClickHandler, true);
+      this._docClickHandler = null;
+    }
     if (this._unwatch) {
       this._unwatch();
       this._unwatch = null;
@@ -233,6 +173,7 @@ class BelongingsView extends ItemView {
     const countNote = h('p', { class: 'guwu-count-note' });
     const errorBox = h('div', { class: 'guwu-error', role: 'alert', hidden: true });
     const grid = h('div', { class: 'guwu-grid' });
+    const undoBar = h('div', { class: 'guwu-undo-bar', role: 'status', hidden: true });
 
     root.appendChild(hero);
     root.appendChild(chips);
@@ -240,12 +181,13 @@ class BelongingsView extends ItemView {
     root.appendChild(countNote);
     root.appendChild(errorBox);
     root.appendChild(grid);
+    root.appendChild(undoBar);
 
     clear(this.contentEl);
     this.contentEl.appendChild(root);
 
     this._refs = {
-      root, heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap, addBtn, countNote, errorBox, grid,
+      root, heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap, addBtn, countNote, errorBox, grid, undoBar,
     };
   }
 
@@ -296,13 +238,59 @@ class BelongingsView extends ItemView {
       }
     });
 
-    r.addBtn.addEventListener('click', () => this.openQuickAdd());
+    r.addBtn.addEventListener('click', () => this._openForm({ mode: 'add' }));
 
     r.errorBox.addEventListener('click', (e) => {
       const btn = e.target && e.target.closest ? e.target.closest('.guwu-error-reload') : null;
       if (!btn) return;
       this.reload();
     });
+
+    r.grid.addEventListener('click', (e) => {
+      const card = e.target && e.target.closest ? e.target.closest('.guwu-card') : null;
+      if (!card) return;
+      this.openDetail(card.getAttribute('data-id'));
+    });
+
+    r.grid.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target && e.target.closest ? e.target.closest('.guwu-card') : null;
+      if (!card) return;
+      e.preventDefault();
+      this.openDetail(card.getAttribute('data-id'));
+    });
+
+    r.grid.addEventListener('contextmenu', (e) => {
+      const card = e.target && e.target.closest ? e.target.closest('.guwu-card') : null;
+      if (!card) return;
+      e.preventDefault();
+      this._openContextMenu(card.getAttribute('data-id'), e);
+    });
+  }
+
+  _bindDocumentEvents() {
+    this._docKeyHandler = (e) => {
+      if (e.key !== 'Escape') return;
+      if (this._contextMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        this._closeContextMenu();
+        return;
+      }
+      const top = this._topOverlay();
+      if (!top) return;
+      e.preventDefault();
+      e.stopPropagation();
+      top.requestClose();
+    };
+    document.addEventListener('keydown', this._docKeyHandler, true);
+
+    this._docClickHandler = (e) => {
+      if (!this._contextMenu) return;
+      if (this._contextMenu.contains(e.target)) return;
+      this._closeContextMenu();
+    };
+    document.addEventListener('mousedown', this._docClickHandler, true);
   }
 
   _bindHostTheme() {
@@ -344,10 +332,20 @@ class BelongingsView extends ItemView {
       this.render({ silent: true });
       return;
     }
+    this._clearUndo();
     this.state.items = snapshot.items;
     this.state.error = null;
     this.state.loaded = true;
     this.render({ silent: true });
+    if (this._detailEntry) {
+      const current = this._findItem(this._detailId);
+      if (current) this._renderDetailInto(this._detailEntry, current);
+      else this._removeOverlay(this._detailEntry);
+    }
+  }
+
+  _findItem(id) {
+    return this.state.items.find((it) => it.id === id) || null;
   }
 
   _visibleItems() {
@@ -593,10 +591,14 @@ class BelongingsView extends ItemView {
       }
     }
 
+    const aria = `${item.name}，${item.current_status}，${moneyText(item.purchase_price, this.settings.amountUnit)}`;
     const card = h('article', {
       class: 'guwu-card' + (exited ? ' off' : ''),
       'data-id': item.id,
       'data-status': item.current_status,
+      role: 'button',
+      tabindex: '0',
+      'aria-label': aria,
     },
       h('div', { class: 'guwu-card-head' },
         h('span', { class: 'guwu-card-num', text: `NO.${pad2(idx + 1)} — ${M.categoryLabel(item)}` }),
@@ -610,38 +612,670 @@ class BelongingsView extends ItemView {
     return card;
   }
 
-  _buildQuickAddItem(input, today) {
-    return M.createItem({
-      name: input.name,
-      purchase_price: input.purchase_price,
-      category: input.category,
-      purchase_date: input.purchase_date,
-      current_status: this.settings.defaultStatus,
-    }, { now: this._now(), today });
+  async _syncAfterWrite() {
+    const snapshot = await this.store.load();
+    this.state.items = snapshot.items;
+    this.state.error = null;
+    this.state.loaded = true;
+    this.render();
   }
 
-  openQuickAdd() {
+  _clearUndo() {
+    if (this._undoTimer) {
+      clearTimeout(this._undoTimer);
+      this._undoTimer = null;
+    }
+    this._undoAction = null;
+    const bar = this._refs.undoBar;
+    if (bar) {
+      bar.hidden = true;
+      clear(bar);
+    }
+  }
+
+  _showUndo(message, action) {
+    this._clearUndo();
+    const bar = this._refs.undoBar;
+    if (!bar) return;
+    bar.appendChild(h('span', { class: 'guwu-undo-text', text: message }));
+    const btn = h('button', { type: 'button', class: 'guwu-undo-btn', text: '撤销' });
+    btn.addEventListener('click', async () => {
+      const act = this._undoAction;
+      this._clearUndo();
+      if (typeof act !== 'function') return;
+      try {
+        await act();
+      } catch (err) {
+        showNotice('撤销失败：' + (err && err.message ? err.message : String(err)));
+        try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
+      }
+    });
+    bar.appendChild(btn);
+    bar.hidden = false;
+    this._undoAction = action;
+    this._undoTimer = setTimeout(() => this._clearUndo(), UNDO_MS);
+  }
+
+  _closeAllOverlays() {
+    while (this._overlays.length) {
+      const entry = this._overlays.pop();
+      entry.destroy();
+    }
+    this._detailEntry = null;
+  }
+
+  _openOverlay({ overlayClass = '', panelClass = '', ariaLabel = '' } = {}) {
+    const overlay = h('div', { class: 'guwu-overlay ' + overlayClass });
+    const panel = h('div', {
+      class: 'guwu-modal-panel ' + panelClass,
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': ariaLabel || '归物弹窗',
+    });
+    overlay.appendChild(panel);
+    const root = this._refs.root;
+    root.appendChild(overlay);
+    const entry = {
+      overlay,
+      panel,
+      requestClose: () => this._removeOverlay(entry),
+      destroy: () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); },
+    };
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) entry.requestClose();
+    });
+    this._overlays.push(entry);
+    return entry;
+  }
+
+  _removeOverlay(entry) {
+    if (!entry) return;
+    const idx = this._overlays.indexOf(entry);
+    if (idx >= 0) this._overlays.splice(idx, 1);
+    if (this._detailEntry === entry) {
+      this._detailEntry = null;
+      this._detailId = null;
+    }
+    entry.destroy();
+  }
+
+  _topOverlay() {
+    return this._overlays[this._overlays.length - 1] || null;
+  }
+
+  _closeContextMenu() {
+    if (this._contextMenu) {
+      if (this._contextMenu.parentNode) this._contextMenu.parentNode.removeChild(this._contextMenu);
+      this._contextMenu = null;
+    }
+  }
+
+  _openContextMenu(id, event) {
+    this._closeContextMenu();
+    const item = this._findItem(id);
+    if (!item) return;
+    const menu = h('div', { class: 'guwu-context-menu', role: 'menu' });
+
+    for (const status of M.STATUSES) {
+      if (status === item.current_status) continue;
+      menu.appendChild(h('button', {
+        type: 'button',
+        class: 'guwu-context-item',
+        role: 'menuitem',
+        'data-action': 'status',
+        'data-status': status,
+        text: `标记为${status}`,
+      }));
+    }
+    menu.appendChild(h('div', { class: 'guwu-context-sep' }));
+    menu.appendChild(h('button', { type: 'button', class: 'guwu-context-item', role: 'menuitem', 'data-action': 'edit', text: '编辑' }));
+    menu.appendChild(h('button', { type: 'button', class: 'guwu-context-item is-danger', role: 'menuitem', 'data-action': 'delete', text: '删除' }));
+
+    menu.addEventListener('click', async (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      this._closeContextMenu();
+      if (action === 'status') {
+        await this._changeStatus(id, btn.getAttribute('data-status'));
+      } else if (action === 'edit') {
+        const current = this._findItem(id) || item;
+        this._openForm({ mode: 'edit', item: current });
+      } else if (action === 'delete') {
+        await this._deleteItem(id);
+      }
+    });
+
+    const x = event && typeof event.clientX === 'number' ? event.clientX : 0;
+    const y = event && typeof event.clientY === 'number' ? event.clientY : 0;
+    const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1024;
+    const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 768;
+    menu.style.left = `${Math.max(8, Math.min(x, vw - 208))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, vh - 240))}px`;
+    this._refs.root.appendChild(menu);
+    this._contextMenu = menu;
+  }
+
+  async _changeStatus(id, target) {
+    const item = this._findItem(id);
+    if (!item || item.current_status === target || !M.STATUSES.includes(target)) return;
+    const before = { ...item };
+    const next = M.transitionItem(item, target, { now: this._now(), today: M.formatDate(this._now()) });
+    try {
+      await this.store.update(next);
+      await this._syncAfterWrite();
+      if (this._detailEntry) {
+        const current = this._findItem(id);
+        if (current) this._renderDetailInto(this._detailEntry, current);
+      }
+      this._showUndo(`已标记为「${target}」`, async () => {
+        await this.store.update(before);
+        await this._syncAfterWrite();
+        if (this._detailEntry) {
+          const current = this._findItem(id);
+          if (current) this._renderDetailInto(this._detailEntry, current);
+        }
+      });
+    } catch (err) {
+      showNotice('保存失败：' + (err && err.message ? err.message : String(err)));
+      try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  async _deleteItem(id) {
+    const item = this._findItem(id);
+    if (!item) return;
+    const idx = this.state.items.findIndex((it) => it.id === id);
+    const nextId = idx >= 0 && this.state.items[idx + 1] ? this.state.items[idx + 1].id : null;
+    try {
+      await this.store.remove(id);
+      await this._syncAfterWrite();
+      if (this._detailEntry) {
+        const detail = this._detailEntry;
+        this._detailId = null;
+        this._removeOverlay(detail);
+      }
+      this._showUndo(`已删除「${item.name}」`, async () => {
+        if (typeof this.store.restore === 'function') await this.store.restore(item, nextId);
+        else await this.store.add(item);
+        await this._syncAfterWrite();
+      });
+    } catch (err) {
+      showNotice('删除失败：' + (err && err.message ? err.message : String(err)));
+      try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  openDetail(id) {
+    const item = this._findItem(id);
+    if (!item) return;
+    if (this._detailEntry) this._removeOverlay(this._detailEntry);
+    this._detailId = id;
+    const entry = this._openOverlay({
+      overlayClass: 'guwu-detail-overlay',
+      panelClass: 'guwu-detail-panel',
+      ariaLabel: '物品详情',
+    });
+    entry.requestClose = () => this._removeOverlay(entry);
+    this._detailEntry = entry;
+    this._renderDetailInto(entry, item);
+  }
+
+  _field(label, valueNode) {
+    const val = h('div', { class: 'guwu-detail-value' });
+    if (valueNode && typeof valueNode === 'object' && valueNode.nodeType) val.appendChild(valueNode);
+    else val.textContent = String(valueNode);
+    return h('div', { class: 'guwu-detail-field' },
+      h('div', { class: 'guwu-detail-label', text: label }),
+      val,
+    );
+  }
+
+  _renderDetailInto(entry, item) {
+    const panel = entry.panel;
+    clear(panel);
     const today = M.formatDate(this._now());
-    const modal = new QuickAddModal(this.app, {
-      today,
-      onSubmit: async (input) => {
-        const item = this._buildQuickAddItem(input, today);
-        await this.store.add(item);
-        const snapshot = await this.store.load();
-        this.state.items = snapshot.items;
-        this.state.error = null;
-        if (!this._visibleItems().some((it) => it.id === item.id)) {
+    const days = M.companionDays(item, today);
+    const daily = M.dailyCost(item, today);
+    const unit = this.settings.amountUnit;
+    const inStock = M.isInStock(item.current_status);
+
+    const closeBtn = h('button', { type: 'button', class: 'guwu-modal-close', 'aria-label': '关闭详情', text: '×' });
+    closeBtn.addEventListener('click', () => this._removeOverlay(entry));
+
+    const head = h('div', { class: 'guwu-detail-head' },
+      h('div', { class: 'guwu-detail-heading' },
+        h('div', { class: 'guwu-eyebrow', text: `${M.categoryLabel(item)} · ${item.current_status}` }),
+        h('h2', { class: 'guwu-modal-title', text: item.name }),
+      ),
+      closeBtn,
+    );
+
+    const fields = h('div', { class: 'guwu-detail-fields' });
+    const priceNode = document.createDocumentFragment();
+    priceNode.appendChild(this._moneyNode(item.purchase_price));
+    fields.appendChild(this._field('原价', priceNode));
+    fields.appendChild(this._field('购入日期', `${item.purchase_date}（${inStock ? '已用' : '陪伴'} ${days} 天）`));
+
+    const dailyNode = document.createDocumentFragment();
+    const dailyMoney = h('span', { class: 'guwu-detail-daily', text: moneyText(daily, unit, { daily: true }) });
+    dailyNode.appendChild(dailyMoney);
+    dailyNode.appendChild(document.createTextNode(inStock ? '/天 · 越用越便宜' : '（已封口）'));
+    fields.appendChild(this._field('日均成本', dailyNode));
+
+    fields.appendChild(this._field('分类', M.categoryLabel(item)));
+    fields.appendChild(this._field('图标', item.icon || '未设置'));
+    fields.appendChild(this._field('描述', item.description || '—'));
+    fields.appendChild(this._field('出离日期', item.exit_date || '—'));
+    if (item.current_status === '已转卖') {
+      if (item.sold_price !== null) {
+        const soldNode = document.createDocumentFragment();
+        soldNode.appendChild(this._moneyNode(item.sold_price));
+        fields.appendChild(this._field('转卖售价', soldNode));
+      } else {
+        fields.appendChild(this._field('转卖售价', '未记售价'));
+      }
+    } else {
+      fields.appendChild(this._field('转卖售价', '—'));
+    }
+    fields.appendChild(this._field('状态变更', item.status_at || '—'));
+    fields.appendChild(this._field('录入时间', item.created_date || '—'));
+    fields.appendChild(this._field('更新时间', item.last_updated || '—'));
+
+    const flow = h('div', { class: 'guwu-flow', role: 'group', 'aria-label': '四态流转' });
+    for (const status of M.STATUSES) {
+      const active = item.current_status === status;
+      const btn = h('button', {
+        type: 'button',
+        class: 'guwu-flow-btn' + (active ? ' on' : ''),
+        'data-status': status,
+        'aria-pressed': active ? 'true' : 'false',
+        text: status,
+      });
+      btn.addEventListener('click', () => {
+        if (status !== item.current_status) this._changeStatus(item.id, status);
+      });
+      flow.appendChild(btn);
+    }
+
+    const editBtn = h('button', { type: 'button', class: 'guwu-btn-plain', text: '编辑' });
+    editBtn.addEventListener('click', () => {
+      const current = this._findItem(item.id) || item;
+      this._openForm({
+        mode: 'edit',
+        item: current,
+        onSaved: (saved) => {
+          if (this._detailEntry) this._renderDetailInto(this._detailEntry, saved);
+        },
+      });
+    });
+    const deleteBtn = h('button', { type: 'button', class: 'guwu-btn-danger', text: '删除' });
+    deleteBtn.addEventListener('click', () => this._deleteItem(item.id));
+
+    panel.appendChild(head);
+    panel.appendChild(fields);
+    panel.appendChild(h('div', { class: 'guwu-detail-flow-label', text: '状态流转' }));
+    panel.appendChild(flow);
+    panel.appendChild(h('div', { class: 'guwu-detail-actions' }, editBtn, deleteBtn));
+  }
+
+  _categoryHistory() {
+    const map = new Map();
+    for (const it of this.state.items) {
+      const category = it.category && it.category.trim ? it.category.trim() : '';
+      if (!category) continue;
+      let record = map.get(category);
+      if (!record) {
+        record = { category, count: 0, lastIcon: null, lastIconAt: '' };
+        map.set(category, record);
+      }
+      record.count += 1;
+      if (it.icon && String(it.last_updated || '') >= record.lastIconAt) {
+        record.lastIcon = it.icon;
+        record.lastIconAt = String(it.last_updated || '');
+      }
+    }
+    return [...map.values()].sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.category.localeCompare(b.category);
+    });
+  }
+
+  _openDiscardConfirm(formEntry) {
+    const confirm = this._openOverlay({
+      overlayClass: 'guwu-confirm-overlay',
+      panelClass: 'guwu-confirm-panel',
+      ariaLabel: '放弃修改确认',
+    });
+    confirm.requestClose = () => this._removeOverlay(confirm);
+
+    const cancelBtn = h('button', { type: 'button', class: 'guwu-btn-plain', text: '继续编辑' });
+    cancelBtn.addEventListener('click', () => this._removeOverlay(confirm));
+    const discardBtn = h('button', { type: 'button', class: 'guwu-btn-danger', text: '放弃修改' });
+    discardBtn.addEventListener('click', () => {
+      this._removeOverlay(confirm);
+      this._removeOverlay(formEntry);
+    });
+
+    confirm.panel.appendChild(h('h3', { class: 'guwu-modal-title', text: '放弃修改？' }));
+    confirm.panel.appendChild(h('p', { class: 'guwu-confirm-text', text: '表单里有还没保存的改动。' }));
+    confirm.panel.appendChild(h('div', { class: 'guwu-form-actions' }, cancelBtn, discardBtn));
+  }
+
+  _openForm({ mode = 'add', item = null, onSaved = null } = {}) {
+    const isEdit = mode === 'edit' && !!item;
+    const today = M.formatDate(this._now());
+    const initial = isEdit ? {
+      name: item.name || '',
+      category: item.category || '',
+      icon: item.icon || '',
+      purchase_price: String(item.purchase_price),
+      purchase_date: item.purchase_date || today,
+      current_status: item.current_status,
+      description: item.description || '',
+      exit_date: item.exit_date || today,
+      sold_price: item.sold_price !== null && item.sold_price !== undefined ? String(item.sold_price) : '',
+    } : {
+      name: '',
+      category: '',
+      icon: '',
+      purchase_price: '',
+      purchase_date: today,
+      current_status: this.settings.defaultStatus,
+      description: '',
+      exit_date: today,
+      sold_price: '',
+    };
+
+    const history = this._categoryHistory();
+    let selectedStatus = initial.current_status;
+
+    const entry = this._openOverlay({
+      overlayClass: 'guwu-form-overlay',
+      panelClass: 'guwu-form-panel',
+      ariaLabel: isEdit ? '编辑物品' : '记一笔',
+    });
+
+    const closeBtn = h('button', { type: 'button', class: 'guwu-modal-close', 'aria-label': '关闭表单', text: '×' });
+    const title = h('h2', { class: 'guwu-modal-title', text: isEdit ? '编辑物品' : '记一笔' });
+
+    const nameInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '物品名称', 'aria-label': '名称', autocomplete: 'off' });
+    nameInput.value = initial.name;
+    const priceInput = h('input', { type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '0', 'aria-label': '原价' });
+    priceInput.value = initial.purchase_price;
+    const dateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '购入日期' });
+    dateInput.value = initial.purchase_date;
+
+    const categoryInput = h('input', {
+      type: 'text', class: 'guwu-input', placeholder: '可不填，输入可联想历史分类', 'aria-label': '分类', autocomplete: 'off',
+    });
+    categoryInput.value = initial.category;
+    const suggestList = h('div', { class: 'guwu-suggest-list', hidden: true });
+    const suggestWrap = h('div', { class: 'guwu-suggest-wrap' }, categoryInput, suggestList);
+
+    const iconInput = h('input', { type: 'text', class: 'guwu-input', placeholder: 'lucide 图标名（可选）', 'aria-label': '图标', autocomplete: 'off' });
+    iconInput.value = initial.icon;
+    const descriptionInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '一句话描述（可选）', 'aria-label': '描述', autocomplete: 'off' });
+    descriptionInput.value = initial.description;
+
+    const exitDateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '出离日期' });
+    exitDateInput.value = initial.exit_date;
+    const soldInput = h('input', {
+      type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '留空不记售价', 'aria-label': '转卖售价',
+    });
+    soldInput.value = initial.sold_price;
+
+    const makeRow = (field, labelText, control) => {
+      const error = h('p', { class: 'guwu-field-error', hidden: true });
+      return h('label', { class: 'guwu-form-row', 'data-field': field },
+        h('span', { class: 'guwu-form-label', text: labelText }),
+        control,
+        error,
+      );
+    };
+
+    const nameRow = makeRow('name', '名称', nameInput);
+    const priceRow = makeRow('purchase_price', '原价', priceInput);
+    const dateRow = makeRow('purchase_date', '购入日期', dateInput);
+    const categoryRow = makeRow('category', '分类', suggestWrap);
+    const iconRow = makeRow('icon', '图标', iconInput);
+    const descRow = makeRow('description', '描述', descriptionInput);
+    const exitRow = makeRow('exit_date', '出离日期', exitDateInput);
+    const soldRow = makeRow('sold_price', '转卖售价', soldInput);
+
+    const statusButtons = new Map();
+    const statusWrap = h('div', { class: 'guwu-status-options', role: 'group', 'aria-label': '状态' });
+    for (const status of M.STATUSES) {
+      const btn = h('button', {
+        type: 'button',
+        class: 'guwu-status-option' + (status === selectedStatus ? ' on' : ''),
+        'data-status': status,
+        'aria-pressed': status === selectedStatus ? 'true' : 'false',
+        text: status,
+      });
+      btn.addEventListener('click', () => {
+        selectedStatus = status;
+        for (const [s, b] of statusButtons) {
+          const active = s === selectedStatus;
+          b.classList.toggle('on', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        updateExitVisibility();
+      });
+      statusButtons.set(status, btn);
+      statusWrap.appendChild(btn);
+    }
+
+    const exitFields = h('div', { class: 'guwu-exit-fields' }, exitRow, soldRow);
+    const statusRow = h('div', { class: 'guwu-form-row', 'data-field': 'current_status' },
+      h('span', { class: 'guwu-form-label', text: '状态' }),
+      statusWrap,
+      h('p', { class: 'guwu-field-error', hidden: true }),
+    );
+
+    const updateExitVisibility = () => {
+      const exited = M.isExited(selectedStatus);
+      exitFields.hidden = !exited;
+      exitRow.hidden = !exited;
+      soldRow.hidden = selectedStatus !== '已转卖';
+      if (exited && !exitDateInput.value) exitDateInput.value = today;
+    };
+    updateExitVisibility();
+
+    const formError = h('p', { class: 'guwu-form-error', hidden: true });
+    const cancelBtn = h('button', { type: 'button', class: 'guwu-btn-plain', text: '取消' });
+    const submitBtn = h('button', { type: 'submit', class: 'guwu-btn-add', text: '保存' });
+    const form = h('form', { class: 'guwu-form', novalidate: true },
+      h('div', { class: 'guwu-form-head' }, title, closeBtn),
+      h('div', { class: 'guwu-form-body' },
+        nameRow,
+        priceRow,
+        dateRow,
+        categoryRow,
+        statusRow,
+        exitFields,
+        iconRow,
+        descRow,
+        formError,
+      ),
+      h('div', { class: 'guwu-form-actions' }, cancelBtn, submitBtn),
+    );
+    entry.panel.appendChild(form);
+
+    const readValues = () => ({
+      name: nameInput.value.trim(),
+      category: categoryInput.value.trim(),
+      icon: iconInput.value.trim(),
+      purchase_price: priceInput.value.trim(),
+      purchase_date: dateInput.value,
+      current_status: selectedStatus,
+      description: descriptionInput.value.trim(),
+      exit_date: exitDateInput.value || today,
+      sold_price: selectedStatus === '已转卖' ? soldInput.value.trim() : '',
+    });
+    const baseline = JSON.stringify(readValues());
+    const isDirty = () => JSON.stringify(readValues()) !== baseline;
+
+    entry.requestClose = () => {
+      if (!isDirty()) this._removeOverlay(entry);
+      else this._openDiscardConfirm(entry);
+    };
+    closeBtn.addEventListener('click', () => entry.requestClose());
+    cancelBtn.addEventListener('click', () => entry.requestClose());
+
+    const clearErrors = () => {
+      for (const row of form.querySelectorAll('.guwu-form-row')) {
+        row.classList.remove('has-error');
+        const err = row.querySelector('.guwu-field-error');
+        if (err) { err.hidden = true; err.textContent = ''; }
+        const input = row.querySelector('.guwu-input');
+        if (input) input.removeAttribute('aria-invalid');
+      }
+      formError.hidden = true;
+      formError.textContent = '';
+    };
+    const setError = (field, message) => {
+      const row = form.querySelector(`.guwu-form-row[data-field="${field}"]`);
+      if (!row) return;
+      row.classList.add('has-error');
+      const err = row.querySelector('.guwu-field-error');
+      if (err) { err.textContent = message; err.hidden = false; }
+      const input = row.querySelector('.guwu-input');
+      if (input) input.setAttribute('aria-invalid', 'true');
+    };
+
+    const hideSuggest = () => { suggestList.hidden = true; };
+    const renderSuggestions = () => {
+      clear(suggestList);
+      const q = categoryInput.value.trim().toLowerCase();
+      const matches = history
+        .filter((hItem) => !q || hItem.category.toLowerCase().includes(q))
+        .slice(0, 8);
+      if (!matches.length) {
+        suggestList.hidden = true;
+        return;
+      }
+      for (const hItem of matches) {
+        const btn = h('button', { type: 'button', class: 'guwu-suggest-item', 'data-category': hItem.category });
+        btn.appendChild(h('span', { text: hItem.category }));
+        btn.appendChild(h('small', { text: String(hItem.count) }));
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          categoryInput.value = hItem.category;
+          if (hItem.lastIcon) iconInput.value = hItem.lastIcon;
+          hideSuggest();
+        });
+        suggestList.appendChild(btn);
+      }
+      suggestList.hidden = false;
+    };
+    categoryInput.addEventListener('focus', renderSuggestions);
+    categoryInput.addEventListener('input', renderSuggestions);
+    entry.overlay.addEventListener('click', (e) => {
+      if (!suggestWrap.contains(e.target)) hideSuggest();
+    });
+
+    const focusField = (field) => {
+      const map = {
+        name: nameInput, purchase_price: priceInput, purchase_date: dateInput,
+        exit_date: exitDateInput, sold_price: soldInput,
+      };
+      const target = map[field];
+      if (target && typeof target.focus === 'function') target.focus();
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearErrors();
+      const values = readValues();
+      const errors = {};
+
+      if (!values.name) errors.name = '名称不能为空';
+      if (values.purchase_price === '') {
+        errors.purchase_price = '请填写原价';
+      } else {
+        const price = Number(values.purchase_price);
+        if (!Number.isFinite(price) || price < 0 || price > M.MAX_PRICE) {
+          errors.purchase_price = '请输入 0 到 1 万亿之间的数字';
+        }
+      }
+      if (!M.isValidDate(values.purchase_date)) errors.purchase_date = '请选择有效日期';
+      else if (values.purchase_date > today) errors.purchase_date = '购入日期不能晚于今天';
+      if (M.isExited(values.current_status)) {
+        if (!M.isValidDate(values.exit_date)) errors.exit_date = '请选择有效日期';
+        else if (M.isValidDate(values.purchase_date) && values.exit_date < values.purchase_date) {
+          errors.exit_date = '出离日期不能早于购入日期';
+        }
+      }
+      if (values.current_status === '已转卖' && values.sold_price !== '') {
+        const sold = Number(values.sold_price);
+        if (!Number.isFinite(sold) || sold < 0 || sold > M.MAX_PRICE) {
+          errors.sold_price = '请输入 0 到 1 万亿之间的数字';
+        }
+      }
+
+      const errorKeys = Object.keys(errors);
+      if (errorKeys.length) {
+        for (const key of errorKeys) setError(key, errors[key]);
+        focusField(errorKeys[0]);
+        return;
+      }
+
+      submitBtn.disabled = true;
+      try {
+        let saved;
+        if (isEdit) {
+          const nowText = M.formatDateTime(this._now());
+          const changedStatus = values.current_status !== item.current_status;
+          saved = M.normalizeItem({
+            ...item,
+            name: values.name,
+            category: values.category,
+            icon: values.icon || null,
+            purchase_price: Number(values.purchase_price),
+            purchase_date: values.purchase_date,
+            current_status: values.current_status,
+            description: values.description,
+            last_updated: nowText,
+            status_at: changedStatus ? nowText : item.status_at,
+            exit_date: M.isExited(values.current_status) ? values.exit_date : null,
+            sold_price: values.current_status === '已转卖' && values.sold_price !== '' ? Number(values.sold_price) : null,
+          });
+          await this.store.update(saved);
+        } else {
+          saved = M.createItem({
+            name: values.name,
+            category: values.category,
+            icon: values.icon || null,
+            purchase_price: Number(values.purchase_price),
+            purchase_date: values.purchase_date,
+            current_status: values.current_status,
+            description: values.description,
+            exit_date: M.isExited(values.current_status) ? values.exit_date : undefined,
+            sold_price: values.current_status === '已转卖' && values.sold_price !== '' ? Number(values.sold_price) : null,
+          }, { now: this._now(), today });
+          await this.store.add(saved);
+        }
+        await this._syncAfterWrite();
+        if (!isEdit && !this._visibleItems().some((it) => it.id === saved.id)) {
           this.state.filter = '全部';
           this.state.query = '';
           this.state.year = '全部年份';
+          this.render();
         }
-        this.render();
-        showNotice('已记一笔');
-      },
+        this._clearUndo();
+        this._removeOverlay(entry);
+        if (typeof onSaved === 'function') onSaved(saved);
+        if (!isEdit) showNotice('已记一笔');
+      } catch (err) {
+        submitBtn.disabled = false;
+        formError.textContent = err && err.message ? err.message : '保存失败';
+        formError.hidden = false;
+      }
     });
-    modal.open();
-    return modal;
+
+    nameInput.focus();
   }
 }
 
-module.exports = { BelongingsView, VIEW_TYPE, QuickAddModal };
+module.exports = { BelongingsView, VIEW_TYPE };
