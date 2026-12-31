@@ -9,7 +9,8 @@ const {
 } = require('./model/belongings');
 
 const DATA_FOLDER = '记录';
-const DATA_PATH = '记录/归物.md';
+const DATA_PATH = '记录/goods.md';
+const LEGACY_DATA_PATH = '记录/归物.md';
 const FILE_HEADER = '# 归物';
 const FIELD_KEYS = Object.freeze([
   '原价',
@@ -493,7 +494,11 @@ class BelongingsStore {
   }
 
   async load() {
-    const file = this.vault.getAbstractFileByPath(this.path);
+    let file = this.vault.getAbstractFileByPath(this.path);
+    if (!file && this.path === DATA_PATH) {
+      await this._migrateLegacyFile();
+      file = this.vault.getAbstractFileByPath(this.path);
+    }
     if (!file) {
       this.content = '';
       this.items = [];
@@ -508,6 +513,34 @@ class BelongingsStore {
     this.blocks = parsed.blocks;
     this.loaded = true;
     return this.snapshot();
+  }
+
+  /**
+   * 旧版本数据文件叫 记录/归物.md；升级后改为 记录/goods.md。
+   * 仅当新文件不存在且旧文件存在时改名迁移，已有新文件时绝不动旧文件。
+   */
+  async _migrateLegacyFile() {
+    if (this.path !== DATA_PATH) return;
+    if (this.vault.getAbstractFileByPath(this.path)) return;
+    const legacy = this.vault.getAbstractFileByPath(LEGACY_DATA_PATH);
+    if (!legacy || legacy.isFolder) return;
+    await this._ensureFolder();
+    if (typeof this.vault.rename === 'function') {
+      try {
+        await this.vault.rename(legacy, this.path);
+        return;
+      } catch (_) {
+        // 宿主不支持改名时退回“复制内容再删旧文件”
+      }
+    }
+    try {
+      const content = await this.vault.read(legacy);
+      if (!this.vault.getAbstractFileByPath(this.path)) await this.vault.create(this.path, content);
+      const oldFile = this.vault.getAbstractFileByPath(LEGACY_DATA_PATH);
+      if (oldFile && !oldFile.isFolder && typeof this.vault.delete === 'function') await this.vault.delete(oldFile);
+    } catch (_) {
+      // 迁移失败不覆盖任何内容，留待下次打开再试
+    }
   }
 
   async _readDisk() {
@@ -729,6 +762,7 @@ class BelongingsStore {
 module.exports = {
   DATA_FOLDER,
   DATA_PATH,
+  LEGACY_DATA_PATH,
   FILE_HEADER,
   FIELD_KEYS,
   BelongingsParseError,

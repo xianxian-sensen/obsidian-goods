@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  LEGACY_DATA_PATH,
   DATA_PATH,
   FILE_HEADER,
   BelongingsParseError,
@@ -109,6 +110,16 @@ class FakeVault {
   async delete(file) {
     this.files.delete(file.path);
     this._emit('delete', file);
+  }
+
+  async rename(file, newPath) {
+    const current = this.files.get(file.path);
+    if (!current) throw new Error('文件不存在：' + file.path);
+    if (this.files.has(newPath)) throw new Error('目标文件已存在：' + newPath);
+    this.files.delete(file.path);
+    current.path = newPath;
+    this.files.set(newPath, current);
+    this._emit('rename', current);
   }
 
   externalWrite(path, content) {
@@ -399,7 +410,7 @@ test('patchRemove：删中间块清掉相邻空行，删最后块不留文件尾
   });
 });
 
-test('BelongingsStore：首次 load 不建文件；第一次 add 才建 记录/ 和 记录/归物.md', async () => {
+test('BelongingsStore：首次 load 不建文件；第一次 add 才建 记录/ 和 记录/goods.md', async () => {
   const vault = new FakeVault();
   const store = new BelongingsStore({ vault });
   const snap = await store.load();
@@ -614,4 +625,37 @@ test('BelongingsStore.restore：按原位置写回，保留 id 冲突校验与�
 
   await assert.rejects(() => store.restore(a, null), /已存在相同 id/);
   await assert.rejects(() => store.restore(keyboard({ id: 'b-missing-next' }), 'b-nope'), BelongingsNotFoundError);
+});
+
+test('数据文件改名为 记录/goods.md：打开旧 记录/归物.md 时自动改名迁移，内容与后续写入都落到新文件', async () => {
+  assert.equal(DATA_PATH, '记录/goods.md');
+  const vault = new FakeVault();
+  await vault.createFolder('记录');
+  const original = fileWith(keyboard());
+  await vault.create(LEGACY_DATA_PATH, original);
+  const store = new BelongingsStore({ vault });
+  const snap = await store.load();
+  assert.equal(vault.files.has(LEGACY_DATA_PATH), false);
+  assert.equal(vault.files.get(DATA_PATH).content, original);
+  assert.deepEqual(snap.items.map((x) => x.id), [keyboard().id]);
+  await store.add(switchItem());
+  const parsed = parseBelongings(vault.files.get(DATA_PATH).content);
+  assert.deepEqual(parsed.items.map((x) => x.id), [keyboard().id, switchItem().id]);
+  assert.equal(vault.files.has(LEGACY_DATA_PATH), false);
+  store.close();
+});
+
+test('新旧文件同时存在时优先读 记录/goods.md，不覆盖也不动旧的 记录/归物.md', async () => {
+  const vault = new FakeVault();
+  await vault.createFolder('记录');
+  const legacyContent = fileWith(keyboard({ name: '旧文件物品' }));
+  const newContent = fileWith(switchItem({ name: '新文件物品' }));
+  await vault.create(LEGACY_DATA_PATH, legacyContent);
+  await vault.create(DATA_PATH, newContent);
+  const store = new BelongingsStore({ vault });
+  const snap = await store.load();
+  assert.deepEqual(snap.items.map((x) => x.name), ['新文件物品']);
+  assert.equal(vault.files.get(LEGACY_DATA_PATH).content, legacyContent);
+  assert.equal(vault.files.get(DATA_PATH).content, newContent);
+  store.close();
 });
