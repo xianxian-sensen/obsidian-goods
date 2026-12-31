@@ -841,7 +841,14 @@ class BelongingsView extends ItemView {
       acc.appendChild(this._moneyNode(M.dailyCost(item, today), { daily: true }));
       metaRight.appendChild(acc);
     } else {
-      metaLeft.textContent = `${item.purchase_date} 起 · 陪伴 ${days} 天 → ${item.exit_date || '—'}`;
+      metaLeft.appendChild(h('span', {
+        class: 'guwu-meta-range',
+        text: `${item.purchase_date} 起 · 陪伴 ${days} 天`,
+      }));
+      metaLeft.appendChild(h('span', {
+        class: 'guwu-meta-exit',
+        text: `→ ${item.exit_date || '—'}`,
+      }));
       if (item.current_status === '已转卖' && item.sold_price !== null) {
         metaRight.appendChild(document.createTextNode('售出 '));
         const acc = h('b', { class: 'acc' });

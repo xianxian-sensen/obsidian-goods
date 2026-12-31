@@ -512,6 +512,34 @@
   color: var(--guwu-accent);
 }
 
+/* 离场卡：把「购入日起 · 陪伴天数」与「→ 出离日 / 去向或回收金额」分成两行，避免长日期被挤成孤立断行 */
+.guwu-card.off .guwu-card-meta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+
+.guwu-card.off .guwu-card-meta-left {
+  display: contents;
+}
+
+.guwu-meta-range {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+}
+
+.guwu-meta-exit {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.guwu-card.off .guwu-card-meta-right {
+  grid-column: 2;
+  grid-row: 2;
+  text-align: right;
+}
+
 @media (max-width: 640px) {
   .guwu-root {
     padding: 20px 16px 32px;
@@ -1214,6 +1242,10 @@
 
   .guwu-card {
     min-height: 172px;
+  }
+
+  .guwu-card.off .guwu-card-meta {
+    font-size: 10.5px;
   }
 
   /* 移动端弹窗：表单整屏，详情走底部抽屉，确认框居中 */
