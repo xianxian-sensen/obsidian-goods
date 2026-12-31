@@ -834,3 +834,98 @@ test('设置页：分组与各项下拉，改动写入 settings 并调用 saveSe
     await cleanup(ctx);
   }
 });
+
+test('移动端入口：印章头显示在库与投入/日均，底部记一笔可打开表单', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const summary = M.computeSummary(fixtureItems(), '2026-12-31');
+    assert.ok(root.querySelector('.guwu-mobile-head'));
+    assert.equal(root.querySelector('.guwu-stamp-count').textContent, `${summary.inStockCount}在库`);
+    assert.equal(
+      root.querySelector('.guwu-stamp-meta').textContent,
+      `投入 ${moneyText(summary.inStockSum, '￥')} · 日均 ${moneyText(summary.dailyCost, '￥', { daily: true })}`,
+    );
+    const mobileAdd = root.querySelector('.guwu-mobile-add');
+    assert.equal(mobileAdd.textContent, '＋ 记一笔');
+    mobileAdd.click();
+    const formPanel = root.querySelector('.guwu-form-panel');
+    assert.ok(formPanel);
+    formPanel.querySelector('.guwu-modal-close').click();
+    assert.equal(root.querySelector('.guwu-form-panel'), null);
+  } finally {
+    await cleanup(ctx);
+  }
+});
+
+test('排序下拉与桌面分段按钮双向同步，移动端样式规则齐全', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const select = root.querySelector('.guwu-sort-select');
+    assert.ok(select);
+    assert.deepEqual([...select.options].map((o) => o.value), ['recent', 'price', 'daily']);
+    assert.equal(select.value, 'recent');
+
+    select.value = 'price';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(ctx.view.state.sort, 'price');
+    assert.equal(root.querySelector('.guwu-sort-btn.on').getAttribute('data-sort'), 'price');
+    assert.equal(root.querySelector('.guwu-sort-select').value, 'price');
+    assert.deepEqual(cardIds(root), ['b-i1', 'b-s1', 'b-d1', 'b-k1']);
+
+    root.querySelector('.guwu-sort-btn[data-sort="daily"]').click();
+    assert.equal(root.querySelector('.guwu-sort-select').value, 'daily');
+    assert.deepEqual(cardIds(root), M.sortItems(fixtureItems(), 'daily', '2026-12-31').map((it) => it.id));
+
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
+    assert.ok(css.includes('@media (max-width: 768px)'));
+    for (const selector of ['.guwu-mobile-head', '.guwu-sort-select', '.guwu-mobile-add', '.guwu-detail-panel', '.guwu-form-panel', '.guwu-chip[data-filter="资产"]']) {
+      assert.ok(css.includes(selector), `缺少移动端样式：${selector}`);
+    }
+  } finally {
+    await cleanup(ctx);
+  }
+});
+
+test('键盘操作：卡片 Enter/Space 打开详情，Esc 按 表单 → 详情 → 主面板 分层关闭', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+
+    const enter = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    cardById(root, 'b-k1').dispatchEvent(enter);
+    assert.equal(enter.defaultPrevented, true);
+    assert.ok(root.querySelector('.guwu-detail-panel'));
+
+    // 打开编辑表单，Esc 先关干净表单，详情保留
+    root.querySelector('.guwu-detail-panel .guwu-btn-plain').click();
+    assert.ok(root.querySelector('.guwu-form-panel'));
+    const esc1 = pressKey('Escape');
+    assert.equal(esc1.defaultPrevented, true);
+    assert.equal(root.querySelector('.guwu-form-panel'), null);
+    assert.ok(root.querySelector('.guwu-detail-panel'));
+
+    // 再 Esc 关详情
+    const esc2 = pressKey('Escape');
+    assert.equal(esc2.defaultPrevented, true);
+    assert.equal(root.querySelector('.guwu-detail-panel'), null);
+
+    // 没有弹窗时不再拦截，交给宿主关闭主面板
+    const esc3 = pressKey('Escape');
+    assert.equal(esc3.defaultPrevented, false);
+
+    // Space 也能打开详情
+    const space = new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    cardById(root, 'b-s1').dispatchEvent(space);
+    assert.equal(space.defaultPrevented, true);
+    assert.ok(root.querySelector('.guwu-detail-panel').textContent.includes('Switch'));
+  } finally {
+    await cleanup(ctx);
+  }
+});

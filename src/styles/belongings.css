@@ -968,3 +968,227 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== 第 5 步：移动端真全屏 / 印章头 / 排序下拉 / 底部记一笔 ===== */
+.guwu-mobile-head,
+.guwu-mobile-add,
+.guwu-sort-select {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .guwu-root {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+  }
+
+  /* 顶部印章头替代桌面大 hero 文案，KPI 保留用于筛选与概览 */
+  .guwu-mobile-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    border: 2px solid var(--guwu-ink);
+    background: var(--guwu-paper);
+    box-shadow: 4px 4px 0 var(--guwu-ink);
+    padding: 11px 13px 10px;
+  }
+
+  .guwu-stamp-count {
+    flex: none;
+    font-size: 32px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .guwu-stamp-count i {
+    margin-left: 4px;
+    color: var(--guwu-muted);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .guwu-stamp-meta {
+    min-width: 0;
+    color: var(--guwu-muted);
+    font-size: 11px;
+    line-height: 1.45;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .guwu-hero .guwu-eyebrow,
+  .guwu-hero-title,
+  .guwu-slogan {
+    display: none;
+  }
+
+  .guwu-kpis {
+    margin-top: 0;
+  }
+
+  .guwu-kpi {
+    flex: 1 1 42%;
+    min-width: 0;
+    margin-right: 0;
+    padding: 10px 10px 10px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--guwu-line);
+  }
+
+  .guwu-kpi:nth-child(odd) {
+    border-right: 1px solid var(--guwu-line);
+  }
+
+  .guwu-kpi:nth-last-child(-n+2) {
+    border-bottom: 0;
+  }
+
+  .guwu-kpi b {
+    font-size: 28px;
+  }
+
+  /* chips 只留全部 + 四态；资产筛选走 KPI 两张卡点按 */
+  .guwu-chips {
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .guwu-chip[data-filter="资产"] {
+    display: none;
+  }
+
+  .guwu-tools {
+    gap: 8px;
+  }
+
+  .guwu-search {
+    flex: 1 1 100%;
+  }
+
+  .guwu-year {
+    flex: 1 1 42%;
+    min-width: 0;
+  }
+
+  .guwu-year .guwu-select {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .guwu-sort {
+    display: none;
+  }
+
+  .guwu-sort-select {
+    display: block;
+    flex: 1 1 42%;
+    min-width: 0;
+    border: 1.5px solid var(--guwu-ink);
+    border-radius: 0;
+    background: transparent;
+    padding: 7px 10px;
+    color: var(--guwu-ink);
+    font-size: 13px;
+  }
+
+  .guwu-tools .guwu-btn-add {
+    display: none;
+  }
+
+  /* 底部常驻记一笔 */
+  .guwu-mobile-add {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--guwu-ink);
+    border-radius: 0;
+    background: var(--guwu-accent);
+    box-shadow: 4px 4px 0 var(--guwu-ink);
+    padding: 12px 16px;
+    color: var(--guwu-on-accent);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+
+  .guwu-mobile-add:active {
+    transform: translate(1px, 1px);
+    box-shadow: 3px 3px 0 var(--guwu-ink);
+  }
+
+  .guwu-undo-bar {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .guwu-card {
+    min-height: 172px;
+  }
+
+  /* 移动端弹窗：表单整屏，详情走底部抽屉，确认框居中 */
+  .guwu-overlay {
+    padding: 0;
+  }
+
+  .guwu-form-overlay {
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  .guwu-form-panel {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+    padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .guwu-detail-overlay {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .guwu-detail-panel {
+    width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    box-shadow: none;
+    padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .guwu-confirm-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .guwu-confirm-panel {
+    width: 100%;
+  }
+
+  .guwu-context-menu {
+    display: none;
+  }
+}

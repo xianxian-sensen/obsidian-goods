@@ -129,6 +129,10 @@ class BelongingsView extends ItemView {
     const root = h('div', { class: 'guwu-root' });
     root.setAttribute('data-guwu-skin', 'C');
 
+    const stampCount = h('div', { class: 'guwu-stamp-count' });
+    const stampMeta = h('div', { class: 'guwu-stamp-meta' });
+    const mobileHead = h('div', { class: 'guwu-mobile-head' }, stampCount, stampMeta);
+
     const heroTitle = h('h1', { class: 'guwu-hero-title' });
     const slogan = h('p', { class: 'guwu-slogan' });
     const kpis = h('div', { class: 'guwu-kpis' });
@@ -167,14 +171,17 @@ class BelongingsView extends ItemView {
     );
 
     const sortWrap = h('div', { class: 'guwu-sort', role: 'group', 'aria-label': '排序方式' });
+    const sortSelect = h('select', { class: 'guwu-sort-select', 'aria-label': '排序方式' });
     const addBtn = h('button', { type: 'button', class: 'guwu-btn-add', text: '＋ 记一笔' });
 
-    const tools = h('div', { class: 'guwu-tools' }, searchWrap, yearWrap, sortWrap, addBtn);
+    const tools = h('div', { class: 'guwu-tools' }, searchWrap, yearWrap, sortWrap, sortSelect, addBtn);
     const countNote = h('p', { class: 'guwu-count-note' });
     const errorBox = h('div', { class: 'guwu-error', role: 'alert', hidden: true });
     const grid = h('div', { class: 'guwu-grid' });
     const undoBar = h('div', { class: 'guwu-undo-bar', role: 'status', hidden: true });
+    const mobileAddBtn = h('button', { type: 'button', class: 'guwu-mobile-add', text: '＋ 记一笔' });
 
+    root.appendChild(mobileHead);
     root.appendChild(hero);
     root.appendChild(chips);
     root.appendChild(tools);
@@ -182,12 +189,15 @@ class BelongingsView extends ItemView {
     root.appendChild(errorBox);
     root.appendChild(grid);
     root.appendChild(undoBar);
+    root.appendChild(mobileAddBtn);
 
     clear(this.contentEl);
     this.contentEl.appendChild(root);
 
     this._refs = {
-      root, heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap, addBtn, countNote, errorBox, grid, undoBar,
+      root, mobileHead, stampCount, stampMeta,
+      heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap, sortSelect, addBtn, mobileAddBtn,
+      countNote, errorBox, grid, undoBar,
     };
   }
 
@@ -238,7 +248,16 @@ class BelongingsView extends ItemView {
       }
     });
 
+    r.sortSelect.addEventListener('change', () => {
+      const sort = r.sortSelect.value;
+      if (M.SORTS.includes(sort)) {
+        this.state.sort = sort;
+        this.render();
+      }
+    });
+
     r.addBtn.addEventListener('click', () => this._openForm({ mode: 'add' }));
+    r.mobileAddBtn.addEventListener('click', () => this._openForm({ mode: 'add' }));
 
     r.errorBox.addEventListener('click', (e) => {
       const btn = e.target && e.target.closest ? e.target.closest('.guwu-error-reload') : null;
@@ -376,6 +395,7 @@ class BelongingsView extends ItemView {
     if (!r.root) return;
     this.applyTheme();
     const vm = this._viewModel();
+    this._renderMobileHead(vm);
     this._renderHero(vm);
     this._renderKpis(vm);
     this._renderChips(vm);
@@ -383,6 +403,17 @@ class BelongingsView extends ItemView {
     this._renderCountNote(vm);
     this._renderError();
     this._renderGrid(vm);
+  }
+
+  _renderMobileHead(vm) {
+    const { stampCount, stampMeta } = this._refs;
+    if (!stampCount || !stampMeta) return;
+    const summary = vm.summary;
+    const unit = this.settings.amountUnit;
+    clear(stampCount);
+    stampCount.appendChild(document.createTextNode(String(summary.inStockCount)));
+    stampCount.appendChild(h('i', { text: '在库' }));
+    stampMeta.textContent = `投入 ${moneyText(summary.inStockSum, unit)} · 日均 ${moneyText(summary.dailyCost, unit, { daily: true })}`;
   }
 
   _renderHero(vm) {
@@ -484,6 +515,12 @@ class BelongingsView extends ItemView {
         text: M.SORT_LABELS[sort],
       }));
     }
+
+    clear(r.sortSelect);
+    for (const sort of M.SORTS) {
+      r.sortSelect.appendChild(h('option', { value: sort, text: M.SORT_LABELS[sort] }));
+    }
+    r.sortSelect.value = this.state.sort;
 
     if (r.searchInput.value !== this.state.query) r.searchInput.value = this.state.query;
     r.searchClear.hidden = this.state.query === '';
