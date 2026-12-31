@@ -135,6 +135,7 @@ const M = require('../src/model/belongings');
 const { serializeItem, DATA_PATH, BelongingsStore, parseBelongings } = require('../src/store');
 const { normalizeSettings, moneyText, moneyParts, GuwuSettingTab } = require('../src/settings');
 const { BelongingsView, fitHostInsets } = require('../src/views/belongings');
+const { ICONS, searchIcons, getIconLabel } = require('../src/model/icons');
 
 const TODAY = new Date(2026, 11, 31, 10, 0);
 
@@ -1224,4 +1225,16 @@ test('移动端顶部安全区：按宿主顶栏底边计算并写入 --guwu-ins
     header.remove();
     host.remove();
   }
+});
+
+test('图标库扩充：包含手环、平板等常用物品，名称无重复且可中文搜索', () => {
+  assert.ok(ICONS.length >= 120);
+  assert.equal(new Set(ICONS.map((i) => i.name)).size, ICONS.length);
+  assert.equal(getIconLabel('activity'), '手环');
+  assert.equal(getIconLabel('tablet'), '平板');
+  assert.deepEqual(searchIcons('手环').map((i) => i.name), ['activity']);
+  assert.deepEqual(searchIcons('平板').map((i) => i.name), ['tablet']);
+  assert.ok(searchIcons('平板电脑').some((i) => i.name === 'tablet'));
+  assert.ok(searchIcons('洗衣机').some((i) => i.name === 'washing-machine'));
+  assert.ok(searchIcons('吉他').some((i) => i.name === 'guitar'));
 });

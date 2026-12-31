@@ -1376,7 +1376,7 @@ class BelongingsView extends ItemView {
       'aria-expanded': 'false',
     }, iconPreview, iconSelectText, h('span', { class: 'guwu-icon-select-caret', 'aria-hidden': 'true', text: '▾' }));
     const iconSearch = h('input', {
-      type: 'search', class: 'guwu-input guwu-icon-search', placeholder: '搜图标：耳机、书、衣服…', 'aria-label': '搜索图标', autocomplete: 'off',
+      type: 'search', class: 'guwu-input guwu-icon-search', placeholder: '搜图标：手环、平板、衣服…', 'aria-label': '搜索图标', autocomplete: 'off',
     });
     const iconAutoBtn = h('button', { type: 'button', class: 'guwu-icon-auto', text: '自动：使用分类首字' });
     const iconGrid = h('div', { class: 'guwu-icon-grid', role: 'listbox', 'aria-label': '选择图标' });
