@@ -1253,6 +1253,51 @@
     min-height: 172px;
   }
 
+  /* 单数最后一张（尤其是筛选后只剩 1 件）铺满整行，改成横向大字卡，避免右侧空一大块 */
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd){
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head head head"
+      "icon name price"
+      "meta meta meta";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 10px;
+    min-height: 0;
+    padding: 12px 14px 14px;
+  }
+
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd) .guwu-card-head{
+    grid-area: head;
+  }
+
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd) .guwu-card-icon{
+    grid-area: icon;
+    margin: 0;
+    width: 40px;
+    height: 40px;
+  }
+
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd) .guwu-card-name{
+    grid-area: name;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd) .guwu-card-price{
+    grid-area: price;
+    justify-self: end;
+    margin: 0;
+    font-size: 32px;
+  }
+
+  .guwu-root .guwu-grid > .guwu-card:last-child:nth-child(odd) .guwu-card-meta{
+    grid-area: meta;
+    margin-top: 0;
+  }
+
   .guwu-root .guwu-card.off .guwu-card-meta{
     font-size: 10.5px;
   }

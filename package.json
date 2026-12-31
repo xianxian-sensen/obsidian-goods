@@ -1,6 +1,6 @@
 {
   "name": "obsidian-goods",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "goods：独立 Obsidian 插件，归物本先行版。",
   "scripts": {
