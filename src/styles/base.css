@@ -1,0 +1,17 @@
+/* 归物本基础容器；完整皮肤与令牌在皮肤步骤补齐。 */
+.guwu-root {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 24px;
+}
+
+.guwu-placeholder-title {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.guwu-placeholder-text {
+  margin: 0;
+  opacity: 0.72;
+}

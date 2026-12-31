@@ -1,0 +1,10 @@
+{
+  "id": "guwu",
+  "name": "归物",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "归物本：把物品登记成一页可读的 Markdown，记录价格、陪伴天数与四态流转。",
+  "author": "Xianxian",
+  "authorUrl": "https://github.com/xianxian-sensen",
+  "isDesktopOnly": false
+}
