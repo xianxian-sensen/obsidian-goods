@@ -5,6 +5,7 @@ const M = require('../model/belongings');
 const { BelongingsStore } = require('../store');
 const { normalizeSettings, resolveTheme, moneyParts, moneyText } = require('../settings');
 const { h, clear } = require('../ui/dom');
+const { MotionController, DUR, STAGGER, STAGGER_LIMIT } = require('../ui/motion');
 
 const VIEW_TYPE = 'goods-belongings';
 const STATUS_CLASS = Object.freeze({
@@ -64,6 +65,10 @@ class BelongingsView extends ItemView {
     this._undoAction = null;
     this._docKeyHandler = null;
     this._docClickHandler = null;
+    this._motion = new MotionController();
+    this._kpiPrev = null;
+    this._didIntro = false;
+    this._sortMenuOpen = false;
   }
 
   getViewType() {
@@ -92,8 +97,10 @@ class BelongingsView extends ItemView {
 
   async onClose() {
     this._clearUndo();
+    this._closeSortMenu();
     this._closeContextMenu();
     this._closeAllOverlays();
+    this._motion.cancelAll();
     if (this._docKeyHandler) {
       document.removeEventListener('keydown', this._docKeyHandler, true);
       this._docKeyHandler = null;
@@ -122,7 +129,7 @@ class BelongingsView extends ItemView {
 
   refreshSettings() {
     this.settings = normalizeSettings(this.plugin.settings || {});
-    this.render();
+    this.render({ silent: true });
   }
 
   _buildSkeleton() {
@@ -171,10 +178,14 @@ class BelongingsView extends ItemView {
     );
 
     const sortWrap = h('div', { class: 'guwu-sort', role: 'group', 'aria-label': '排序方式' });
-    const sortSelect = h('select', { class: 'guwu-sort-select', 'aria-label': '排序方式' });
+    const sortTrigger = h('button', {
+      type: 'button', class: 'guwu-sort-trigger', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': '排序方式',
+    });
+    const sortMenu = h('div', { class: 'guwu-sort-menu', role: 'listbox', 'aria-label': '排序方式', hidden: true });
+    const mobileSort = h('div', { class: 'guwu-mobile-sort' }, sortTrigger, sortMenu);
     const addBtn = h('button', { type: 'button', class: 'guwu-btn-add', text: '＋ 记一笔' });
 
-    const tools = h('div', { class: 'guwu-tools' }, searchWrap, yearWrap, sortWrap, sortSelect, addBtn);
+    const tools = h('div', { class: 'guwu-tools' }, searchWrap, yearWrap, sortWrap, mobileSort, addBtn);
     const countNote = h('p', { class: 'guwu-count-note' });
     const errorBox = h('div', { class: 'guwu-error', role: 'alert', hidden: true });
     const grid = h('div', { class: 'guwu-grid' });
@@ -196,7 +207,8 @@ class BelongingsView extends ItemView {
 
     this._refs = {
       root, mobileHead, stampCount, stampMeta,
-      heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap, sortSelect, addBtn, mobileAddBtn,
+      heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap,
+      mobileSort, sortTrigger, sortMenu, addBtn, mobileAddBtn,
       countNote, errorBox, grid, undoBar,
     };
   }
@@ -209,7 +221,7 @@ class BelongingsView extends ItemView {
       if (!btn) return;
       const next = btn.getAttribute('data-filter');
       this.state.filter = this.state.filter === next ? '全部' : next;
-      this.render();
+      this.render({ flip: true });
     });
 
     r.kpis.addEventListener('click', (e) => {
@@ -218,24 +230,24 @@ class BelongingsView extends ItemView {
       const target = btn.getAttribute('data-kpi-filter');
       if (!target) return;
       this.state.filter = this.state.filter === target ? '全部' : target;
-      this.render();
+      this.render({ flip: true });
     });
 
     r.searchInput.addEventListener('input', () => {
       this.state.query = r.searchInput.value;
-      this.render();
+      this.render({ flip: true });
     });
 
     r.searchClear.addEventListener('click', () => {
       this.state.query = '';
       r.searchInput.value = '';
       r.searchInput.focus();
-      this.render();
+      this.render({ flip: true });
     });
 
     r.yearSelect.addEventListener('change', () => {
       this.state.year = r.yearSelect.value || '全部年份';
-      this.render();
+      this.render({ flip: true });
     });
 
     r.sortWrap.addEventListener('click', (e) => {
@@ -244,15 +256,24 @@ class BelongingsView extends ItemView {
       const sort = btn.getAttribute('data-sort');
       if (M.SORTS.includes(sort)) {
         this.state.sort = sort;
-        this.render();
+        this.render({ flip: true });
       }
     });
 
-    r.sortSelect.addEventListener('change', () => {
-      const sort = r.sortSelect.value;
+    r.sortTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this._sortMenuOpen) this._closeSortMenu();
+      else this._openSortMenu();
+    });
+
+    r.sortMenu.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-sort]') : null;
+      if (!btn) return;
+      const sort = btn.getAttribute('data-sort');
+      this._closeSortMenu();
       if (M.SORTS.includes(sort)) {
         this.state.sort = sort;
-        this.render();
+        this.render({ flip: true });
       }
     });
 
@@ -290,6 +311,12 @@ class BelongingsView extends ItemView {
   _bindDocumentEvents() {
     this._docKeyHandler = (e) => {
       if (e.key !== 'Escape') return;
+      if (this._sortMenuOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        this._closeSortMenu();
+        return;
+      }
       if (this._contextMenu) {
         e.preventDefault();
         e.stopPropagation();
@@ -305,6 +332,9 @@ class BelongingsView extends ItemView {
     document.addEventListener('keydown', this._docKeyHandler, true);
 
     this._docClickHandler = (e) => {
+      if (this._sortMenuOpen && this._refs.mobileSort && !this._refs.mobileSort.contains(e.target)) {
+        this._closeSortMenu();
+      }
       if (!this._contextMenu) return;
       if (this._contextMenu.contains(e.target)) return;
       this._closeContextMenu();
@@ -390,19 +420,145 @@ class BelongingsView extends ItemView {
     return { items, today, years, summary, list };
   }
 
-  render() {
+  render(options = {}) {
+    const { silent = false, flip = false, oldRects = null } = options;
     const r = this._refs;
     if (!r.root) return;
+    const beforeRects = (!silent && flip) ? (oldRects || this._captureCardRects()) : null;
+    const intro = !silent && !this._didIntro;
     this.applyTheme();
     const vm = this._viewModel();
     this._renderMobileHead(vm);
     this._renderHero(vm);
-    this._renderKpis(vm);
+    this._renderKpis(vm, { animate: !silent });
     this._renderChips(vm);
     this._renderTools(vm);
     this._renderCountNote(vm);
     this._renderError();
-    this._renderGrid(vm);
+    this._renderGrid(vm, { silent, intro, flipRects: beforeRects });
+    if (intro) this._playTitleIntro();
+    this._didIntro = true;
+  }
+
+  _captureCardRects() {
+    const rects = new Map();
+    const grid = this._refs.grid;
+    if (!grid) return rects;
+    for (const card of grid.querySelectorAll('.guwu-card')) {
+      const id = card.getAttribute('data-id');
+      if (!id || typeof card.getBoundingClientRect !== 'function') continue;
+      const rect = card.getBoundingClientRect();
+      rects.set(id, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    }
+    return rects;
+  }
+
+  _playTitleIntro() {
+    const title = this._refs.heroTitle;
+    if (!title) return;
+    this._motion.animate(title, [
+      { clipPath: 'inset(0 100% 0 0)' },
+      { clipPath: 'inset(0 0 0 0)' },
+    ], { duration: DUR.reveal, easing: 'ease-out', fill: 'none' });
+  }
+
+  _animateCardIn(card, delay = 0, duration = DUR.shift) {
+    if (!card) return;
+    this._motion.animate(card, [
+      { transform: 'translateY(8px)', boxShadow: '0 0 0 0 var(--guwu-ink)' },
+      { transform: 'translateY(0)', boxShadow: '4px 4px 0 0 var(--guwu-ink)' },
+    ], { duration, delay, easing: 'ease-out', fill: 'backwards' });
+  }
+
+  _bumpCard(id) {
+    const card = this._refs.grid ? this._refs.grid.querySelector(`.guwu-card[data-id="${id}"]`) : null;
+    if (!card) return;
+    this._motion.animate(card, [
+      { transform: 'scale(1.02)', boxShadow: '6px 6px 0 0 var(--guwu-ink)' },
+      { transform: 'scale(1)', boxShadow: '4px 4px 0 0 var(--guwu-ink)' },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'none' });
+  }
+
+  _statusColor(status) {
+    return {
+      '使用中': 'var(--guwu-ink)',
+      '闲置': 'var(--guwu-muted)',
+      '已转卖': 'var(--guwu-accent)',
+      '已丢弃': 'var(--guwu-line)',
+    }[status] || 'var(--guwu-ink)';
+  }
+
+  _playStatusMotion(id, oldStatus, newStatus) {
+    const card = this._refs.grid ? this._refs.grid.querySelector(`.guwu-card[data-id="${id}"]`) : null;
+    if (!card || oldStatus === newStatus || !this._motion.enabled(card)) return;
+
+    const oldColor = this._statusColor(oldStatus);
+    const newColor = this._statusColor(newStatus);
+    card.classList.add('is-status-wiping');
+    card.style.setProperty('--guwu-status-old', oldColor);
+
+    const wipe = document.createElement('span');
+    wipe.className = 'guwu-status-wipe';
+    wipe.setAttribute('aria-hidden', 'true');
+    wipe.style.background = newColor;
+    card.appendChild(wipe);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (wipe.parentNode) wipe.parentNode.removeChild(wipe);
+      card.classList.remove('is-status-wiping');
+      card.style.removeProperty('--guwu-status-old');
+    };
+
+    const anim = this._motion.animate(wipe, [
+      { transform: 'scaleY(0)' },
+      { transform: 'scaleY(1)' },
+    ], { duration: DUR.shift, easing: 'ease-out', fill: 'forwards' });
+    if (anim) {
+      this._motion.wait(anim, DUR.shift).then(cleanup);
+    } else {
+      cleanup();
+      return;
+    }
+
+    this._motion.animate(card, [
+      { boxShadow: `4px 4px 0 0 ${newColor}` },
+      { boxShadow: '4px 4px 0 0 var(--guwu-ink)' },
+    ], { duration: DUR.statusShadow, easing: 'ease-out', fill: 'none', replace: false });
+  }
+
+  _animateCardExit(card) {
+    if (!card || !this._motion.enabled(card)) return Promise.resolve();
+    const color = card.classList.contains('off') ? 'var(--guwu-line)' : 'var(--guwu-ink)';
+    const anim = this._motion.animate(card, [
+      { transform: 'scale(1)', opacity: 1, boxShadow: `4px 4px 0 0 ${color}` },
+      { transform: 'scale(0.96)', opacity: 0, boxShadow: `0 0 0 0 ${color}` },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'forwards' });
+    return this._motion.wait(anim, DUR.micro);
+  }
+
+  _openSortMenu() {
+    const { sortMenu, sortTrigger } = this._refs;
+    if (!sortMenu || !sortTrigger) return;
+    this._sortMenuOpen = true;
+    sortMenu.hidden = false;
+    sortTrigger.setAttribute('aria-expanded', 'true');
+    this._motion.animate(sortMenu, [
+      { opacity: '0', transform: 'translateY(-4px)' },
+      { opacity: '1', transform: 'translateY(0)' },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'none' });
+  }
+
+  _closeSortMenu() {
+    const { sortMenu, sortTrigger } = this._refs;
+    this._sortMenuOpen = false;
+    if (sortMenu) {
+      this._motion.cancelWithin(sortMenu);
+      sortMenu.hidden = true;
+    }
+    if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
   }
 
   _renderMobileHead(vm) {
@@ -429,11 +585,16 @@ class BelongingsView extends ItemView {
     }
   }
 
-  _renderKpis(vm) {
+  _renderKpis(vm, { animate = true } = {}) {
     const box = this._refs.kpis;
     clear(box);
     const { summary } = vm;
     const unit = this.settings.amountUnit;
+    const prev = this._kpiPrev || { count: 0, inStockSum: 0, dailyCost: 0 };
+
+    if (!animate) {
+      for (const key of ['count', 'inStockSum', 'dailyCost']) this._motion.cancelNumber(key);
+    }
 
     const addKpi = ({ label, filter, accent, staticKpi, build }) => {
       const clickable = !!filter && !staticKpi;
@@ -452,24 +613,46 @@ class BelongingsView extends ItemView {
       box.appendChild(el);
     };
 
+    const setAndRoll = (key, numEl, from, to, format) => {
+      numEl.textContent = format(to);
+      if (!animate) return;
+      this._motion.rollNumber(key, numEl, { from, to, format, duration: DUR.number });
+    };
+
     addKpi({
       label: '在库件数',
       filter: '资产',
       build: (b) => {
-        b.appendChild(document.createTextNode(String(summary.inStockCount)));
+        const num = h('span', { class: 'guwu-kpi-num' });
+        b.appendChild(num);
         b.appendChild(h('i', { text: '件' }));
+        setAndRoll('count', num, prev.count, summary.inStockCount, (v) => String(Math.round(v)));
       },
     });
     addKpi({
       label: '在库投入',
       filter: '资产',
-      build: (b) => { b.textContent = moneyText(summary.inStockSum, unit); },
+      build: (b) => {
+        const parts = moneyParts(summary.inStockSum, unit);
+        if (parts.prefix) b.appendChild(h('small', { class: 'guwu-kpi-affix', text: parts.prefix }));
+        const num = h('span', { class: 'guwu-kpi-num' });
+        b.appendChild(num);
+        if (parts.suffix) b.appendChild(h('small', { class: 'guwu-kpi-affix', text: parts.suffix }));
+        setAndRoll('inStockSum', num, prev.inStockSum, summary.inStockSum, (v) => moneyParts(v, unit).text);
+      },
     });
     addKpi({
       label: '日均成本',
       accent: true,
       staticKpi: true,
-      build: (b) => { b.textContent = moneyText(summary.dailyCost, unit, { daily: true }); },
+      build: (b) => {
+        const parts = moneyParts(summary.dailyCost, unit, { daily: true });
+        if (parts.prefix) b.appendChild(h('small', { class: 'guwu-kpi-affix', text: parts.prefix }));
+        const num = h('span', { class: 'guwu-kpi-num' });
+        b.appendChild(num);
+        if (parts.suffix) b.appendChild(h('small', { class: 'guwu-kpi-affix', text: parts.suffix }));
+        setAndRoll('dailyCost', num, prev.dailyCost, summary.dailyCost, (v) => moneyParts(v, unit, { daily: true }).text);
+      },
     });
     addKpi({
       label: '已离场 · 回收',
@@ -480,6 +663,12 @@ class BelongingsView extends ItemView {
         b.appendChild(document.createTextNode(' · ' + moneyText(summary.recovered, unit)));
       },
     });
+
+    this._kpiPrev = {
+      count: summary.inStockCount,
+      inStockSum: summary.inStockSum,
+      dailyCost: summary.dailyCost,
+    };
   }
 
   _renderChips(vm) {
@@ -516,11 +705,20 @@ class BelongingsView extends ItemView {
       }));
     }
 
-    clear(r.sortSelect);
+    clear(r.sortMenu);
     for (const sort of M.SORTS) {
-      r.sortSelect.appendChild(h('option', { value: sort, text: M.SORT_LABELS[sort] }));
+      const active = this.state.sort === sort;
+      r.sortMenu.appendChild(h('button', {
+        type: 'button',
+        class: 'guwu-sort-option' + (active ? ' on' : ''),
+        role: 'option',
+        'aria-selected': active ? 'true' : 'false',
+        'data-sort': sort,
+        text: M.SORT_LABELS[sort],
+      }));
     }
-    r.sortSelect.value = this.state.sort;
+    r.sortTrigger.textContent = `排序：${M.SORT_LABELS[this.state.sort]}`;
+    r.sortTrigger.setAttribute('aria-expanded', this._sortMenuOpen ? 'true' : 'false');
 
     if (r.searchInput.value !== this.state.query) r.searchInput.value = this.state.query;
     r.searchClear.hidden = this.state.query === '';
@@ -550,8 +748,9 @@ class BelongingsView extends ItemView {
     box.appendChild(h('button', { type: 'button', class: 'guwu-error-reload', text: '重新加载' }));
   }
 
-  _renderGrid(vm) {
+  _renderGrid(vm, { silent = false, intro = false, flipRects = null } = {}) {
     const grid = this._refs.grid;
+    this._motion.cancelWithin(grid);
     clear(grid);
     grid.classList.remove('is-empty');
 
@@ -566,9 +765,36 @@ class BelongingsView extends ItemView {
       return;
     }
 
-    vm.list.forEach((item, idx) => {
-      grid.appendChild(this._renderCard(item, idx, vm.today));
-    });
+    const cards = vm.list.map((item, idx) => this._renderCard(item, idx, vm.today));
+    for (const card of cards) grid.appendChild(card);
+
+    if (silent) return;
+
+    if (intro) {
+      cards.forEach((card, idx) => {
+        if (idx < STAGGER_LIMIT) this._animateCardIn(card, idx * STAGGER, DUR.shift);
+      });
+      return;
+    }
+
+    if (flipRects) {
+      for (const card of cards) {
+        const id = card.getAttribute('data-id');
+        const old = flipRects.get(id);
+        if (!old) {
+          this._animateCardIn(card, 0, DUR.micro);
+          continue;
+        }
+        const rect = card.getBoundingClientRect();
+        const dx = old.left - rect.left;
+        const dy = old.top - rect.top;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        this._motion.animate(card, [
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: 'translate(0, 0)' },
+        ], { duration: DUR.shift, easing: 'ease-out', fill: 'none' });
+      }
+    }
   }
 
   _emptyState(title, text) {
@@ -649,12 +875,13 @@ class BelongingsView extends ItemView {
     return card;
   }
 
-  async _syncAfterWrite() {
+  async _syncAfterWrite({ oldRects = null } = {}) {
+    const rects = oldRects || this._captureCardRects();
     const snapshot = await this.store.load();
     this.state.items = snapshot.items;
     this.state.error = null;
     this.state.loaded = true;
-    this.render();
+    this.render({ flip: true, oldRects: rects });
   }
 
   _clearUndo() {
@@ -721,6 +948,18 @@ class BelongingsView extends ItemView {
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) entry.requestClose();
     });
+    this._motion.animate(overlay, [
+      { opacity: '0' },
+      { opacity: '1' },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'none' });
+    this._motion.animate(panel, [
+      { transform: 'translateY(12px)' },
+      { transform: 'translateY(0)' },
+    ], { duration: DUR.shift, easing: 'ease-out', fill: 'none', replace: false });
+    this._motion.animate(panel, [
+      { opacity: '0' },
+      { opacity: '1' },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'none', replace: false });
     this._overlays.push(entry);
     return entry;
   }
@@ -733,6 +972,7 @@ class BelongingsView extends ItemView {
       this._detailEntry = null;
       this._detailId = null;
     }
+    this._motion.cancelWithin(entry.overlay);
     entry.destroy();
   }
 
@@ -742,6 +982,7 @@ class BelongingsView extends ItemView {
 
   _closeContextMenu() {
     if (this._contextMenu) {
+      this._motion.cancelWithin(this._contextMenu);
       if (this._contextMenu.parentNode) this._contextMenu.parentNode.removeChild(this._contextMenu);
       this._contextMenu = null;
     }
@@ -791,6 +1032,10 @@ class BelongingsView extends ItemView {
     menu.style.top = `${Math.max(8, Math.min(y, vh - 240))}px`;
     this._refs.root.appendChild(menu);
     this._contextMenu = menu;
+    this._motion.animate(menu, [
+      { opacity: '0', transform: 'translateY(-4px)' },
+      { opacity: '1', transform: 'translateY(0)' },
+    ], { duration: DUR.micro, easing: 'ease-out', fill: 'none' });
   }
 
   async _changeStatus(id, target) {
@@ -801,6 +1046,7 @@ class BelongingsView extends ItemView {
     try {
       await this.store.update(next);
       await this._syncAfterWrite();
+      this._playStatusMotion(id, before.current_status, target);
       if (this._detailEntry) {
         const current = this._findItem(id);
         if (current) this._renderDetailInto(this._detailEntry, current);
@@ -808,6 +1054,7 @@ class BelongingsView extends ItemView {
       this._showUndo(`已标记为「${target}」`, async () => {
         await this.store.update(before);
         await this._syncAfterWrite();
+        this._playStatusMotion(id, target, before.current_status);
         if (this._detailEntry) {
           const current = this._findItem(id);
           if (current) this._renderDetailInto(this._detailEntry, current);
@@ -824,18 +1071,22 @@ class BelongingsView extends ItemView {
     if (!item) return;
     const idx = this.state.items.findIndex((it) => it.id === id);
     const nextId = idx >= 0 && this.state.items[idx + 1] ? this.state.items[idx + 1].id : null;
+    const card = this._refs.grid ? this._refs.grid.querySelector(`.guwu-card[data-id="${id}"]`) : null;
     try {
       await this.store.remove(id);
-      await this._syncAfterWrite();
       if (this._detailEntry) {
         const detail = this._detailEntry;
         this._detailId = null;
         this._removeOverlay(detail);
       }
+      const oldRects = this._captureCardRects();
+      if (card) await this._animateCardExit(card);
+      await this._syncAfterWrite({ oldRects });
       this._showUndo(`已删除「${item.name}」`, async () => {
         if (typeof this.store.restore === 'function') await this.store.restore(item, nextId);
         else await this.store.add(item);
         await this._syncAfterWrite();
+        this._bumpCard(item.id);
       });
     } catch (err) {
       showNotice('删除失败：' + (err && err.message ? err.message : String(err)));
@@ -1181,15 +1432,19 @@ class BelongingsView extends ItemView {
       if (input) input.setAttribute('aria-invalid', 'true');
     };
 
-    const hideSuggest = () => { suggestList.hidden = true; };
+    const hideSuggest = () => {
+      this._motion.cancelWithin(suggestList);
+      suggestList.hidden = true;
+    };
     const renderSuggestions = () => {
+      const wasHidden = suggestList.hidden;
       clear(suggestList);
       const q = categoryInput.value.trim().toLowerCase();
       const matches = history
         .filter((hItem) => !q || hItem.category.toLowerCase().includes(q))
         .slice(0, 8);
       if (!matches.length) {
-        suggestList.hidden = true;
+        hideSuggest();
         return;
       }
       for (const hItem of matches) {
@@ -1205,6 +1460,12 @@ class BelongingsView extends ItemView {
         suggestList.appendChild(btn);
       }
       suggestList.hidden = false;
+      if (wasHidden) {
+        this._motion.animate(suggestList, [
+          { opacity: '0', transform: 'translateY(-4px)' },
+          { opacity: '1', transform: 'translateY(0)' },
+        ], { duration: DUR.micro, easing: 'ease-out', fill: 'none' });
+      }
     };
     categoryInput.addEventListener('focus', renderSuggestions);
     categoryInput.addEventListener('input', renderSuggestions);
@@ -1261,6 +1522,7 @@ class BelongingsView extends ItemView {
       submitBtn.disabled = true;
       try {
         let saved;
+        let statusChange = null;
         if (isEdit) {
           const nowText = M.formatDateTime(this._now());
           const changedStatus = values.current_status !== item.current_status;
@@ -1279,6 +1541,7 @@ class BelongingsView extends ItemView {
             sold_price: values.current_status === '已转卖' && values.sold_price !== '' ? Number(values.sold_price) : null,
           });
           await this.store.update(saved);
+          if (changedStatus) statusChange = [saved.id, item.current_status, saved.current_status];
         } else {
           saved = M.createItem({
             name: values.name,
@@ -1302,6 +1565,8 @@ class BelongingsView extends ItemView {
         }
         this._clearUndo();
         this._removeOverlay(entry);
+        if (statusChange) this._playStatusMotion(statusChange[0], statusChange[1], statusChange[2]);
+        if (!isEdit) this._bumpCard(saved.id);
         if (typeof onSaved === 'function') onSaved(saved);
         if (!isEdit) showNotice('已记一笔');
       } catch (err) {

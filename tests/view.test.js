@@ -133,7 +133,7 @@ Module._load = function (request, parent, isMain) {
 
 const M = require('../src/model/belongings');
 const { serializeItem, DATA_PATH, BelongingsStore, parseBelongings } = require('../src/store');
-const { normalizeSettings, moneyText, GuwuSettingTab } = require('../src/settings');
+const { normalizeSettings, moneyText, moneyParts, GuwuSettingTab } = require('../src/settings');
 const { BelongingsView } = require('../src/views/belongings');
 
 const TODAY = new Date(2026, 11, 31, 10, 0);
@@ -859,32 +859,56 @@ test('移动端入口：印章头显示在库与投入/日均，底部记一笔�
   }
 });
 
-test('排序下拉与桌面分段按钮双向同步，移动端样式规则齐全', async () => {
+test('移动端自绘排序下拉：展开/选中/Esc/外点关闭，与桌面分段按钮双向同步', async () => {
   const ctx = makeContext({ items: fixtureItems() });
   try {
     await ctx.view.onOpen();
     const root = ctx.view.contentEl;
-    const select = root.querySelector('.guwu-sort-select');
-    assert.ok(select);
-    assert.deepEqual([...select.options].map((o) => o.value), ['recent', 'price', 'daily']);
-    assert.equal(select.value, 'recent');
+    const trigger = root.querySelector('.guwu-sort-trigger');
+    const menu = root.querySelector('.guwu-sort-menu');
+    assert.ok(trigger);
+    assert.ok(menu);
+    assert.equal(trigger.textContent, '排序：最近购入');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(menu.hidden, true);
+    assert.deepEqual([...menu.querySelectorAll('.guwu-sort-option')].map((b) => b.getAttribute('data-sort')), ['recent', 'price', 'daily']);
 
-    select.value = 'price';
-    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    trigger.click();
+    assert.equal(menu.hidden, false);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(menu.querySelector('.guwu-sort-option.on').getAttribute('data-sort'), 'recent');
+
+    menu.querySelector('.guwu-sort-option[data-sort="price"]').click();
     assert.equal(ctx.view.state.sort, 'price');
+    assert.equal(menu.hidden, true);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(trigger.textContent, '排序：投入最高');
     assert.equal(root.querySelector('.guwu-sort-btn.on').getAttribute('data-sort'), 'price');
-    assert.equal(root.querySelector('.guwu-sort-select').value, 'price');
     assert.deepEqual(cardIds(root), ['b-i1', 'b-s1', 'b-d1', 'b-k1']);
 
     root.querySelector('.guwu-sort-btn[data-sort="daily"]').click();
-    assert.equal(root.querySelector('.guwu-sort-select').value, 'daily');
+    assert.equal(trigger.textContent, '排序：日均最高');
+    assert.equal(menu.querySelector('.guwu-sort-option.on').getAttribute('data-sort'), 'daily');
     assert.deepEqual(cardIds(root), M.sortItems(fixtureItems(), 'daily', '2026-12-31').map((it) => it.id));
+
+    // 展开后 Esc 只关下拉，不误关主面板
+    trigger.click();
+    assert.equal(menu.hidden, false);
+    const esc = pressKey('Escape');
+    assert.equal(esc.defaultPrevented, true);
+    assert.equal(menu.hidden, true);
+    assert.equal(root.querySelector('.guwu-detail-panel'), null);
+
+    // 点外部关闭
+    trigger.click();
+    document.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
+    assert.equal(menu.hidden, true);
 
     const fs = require('node:fs');
     const path = require('node:path');
     const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
     assert.ok(css.includes('@media (max-width: 768px)'));
-    for (const selector of ['.guwu-mobile-head', '.guwu-sort-select', '.guwu-mobile-add', '.guwu-detail-panel', '.guwu-form-panel', '.guwu-chip[data-filter="资产"]']) {
+    for (const selector of ['.guwu-mobile-head', '.guwu-mobile-sort', '.guwu-sort-menu', '.guwu-mobile-add', '.guwu-detail-panel', '.guwu-form-panel', '.guwu-chip[data-filter="资产"]']) {
       assert.ok(css.includes(selector), `缺少移动端样式：${selector}`);
     }
   } finally {
@@ -927,5 +951,198 @@ test('键盘操作：卡片 Enter/Space 打开详情，Esc 按 表单 → 详情
     assert.ok(root.querySelector('.guwu-detail-panel').textContent.includes('Switch'));
   } finally {
     await cleanup(ctx);
+  }
+});
+
+
+function installFakeWaapi() {
+  const calls = [];
+  const proto = dom.window.Element.prototype;
+  const had = Object.prototype.hasOwnProperty.call(proto, 'animate');
+  const old = proto.animate;
+  proto.animate = function (keyframes, options) {
+    const anim = {
+      el: this,
+      keyframes,
+      options: { ...options },
+      canceled: false,
+      cancel() { this.canceled = true; },
+      finished: Promise.resolve(),
+    };
+    calls.push(anim);
+    return anim;
+  };
+  return {
+    calls,
+    restore() {
+      if (had) proto.animate = old;
+      else delete proto.animate;
+    },
+  };
+}
+
+test('动效：首屏标题 clip-path、前 8 卡错峰卡入、KPI 从 0 起滚，静默重渲不重播，弹窗整体入场', async () => {
+  const fake = installFakeWaapi();
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+
+    const titleAnim = fake.calls.find((c) => c.el.classList.contains('guwu-hero-title'));
+    assert.ok(titleAnim);
+    assert.equal(titleAnim.options.duration, 240);
+    assert.equal(titleAnim.keyframes[0].clipPath, 'inset(0 100% 0 0)');
+    assert.equal(titleAnim.keyframes[1].clipPath, 'inset(0 0 0 0)');
+
+    const cardAnims = fake.calls.filter((c) => c.el.classList.contains('guwu-card'));
+    assert.equal(cardAnims.length, 4);
+    assert.deepEqual(cardAnims.map((c) => c.options.delay), [0, 24, 48, 72]);
+    assert.ok(cardAnims.every((c) => c.options.duration === 180));
+    assert.equal(cardAnims[0].keyframes[0].transform, 'translateY(8px)');
+
+    // 首开 KPI 单值从 0 起滚，复合 KPI 不滚
+    assert.deepEqual([...root.querySelectorAll('.guwu-kpi-num')].map((n) => n.textContent), ['0', '0', '0.00']);
+    const sum = M.computeSummary(fixtureItems(), '2026-12-31');
+    assert.equal(root.querySelectorAll('.guwu-kpi b')[3].textContent, `${sum.exitedCount}件 · ${moneyText(sum.recovered, '￥')}`);
+
+    // 静默重渲（外部改动 / 主题 / 设置）不播首屏也不做动效，数字直接落终态
+    const before = fake.calls.length;
+    ctx.view.render({ silent: true });
+    assert.equal(fake.calls.length, before);
+    const summary = M.computeSummary(fixtureItems(), '2026-12-31');
+    assert.deepEqual([...root.querySelectorAll('.guwu-kpi-num')].map((n) => n.textContent), [
+      String(summary.inStockCount),
+      moneyParts(summary.inStockSum, '￥').text,
+      moneyParts(summary.dailyCost, '￥', { daily: true }).text,
+    ]);
+
+    // 详情弹窗：遮罩淡入 120ms，面板位移 180ms + 内容淡入 120ms 同时存在
+    fake.calls.length = 0;
+    cardById(root, 'b-k1').click();
+    const overlayAnim = fake.calls.find((c) => c.el.classList.contains('guwu-overlay'));
+    assert.ok(overlayAnim);
+    assert.equal(overlayAnim.options.duration, 120);
+    const panelAnims = fake.calls.filter((c) => c.el.classList.contains('guwu-detail-panel'));
+    assert.equal(panelAnims.length, 2);
+    assert.ok(panelAnims.some((a) => a.options.duration === 180 && a.keyframes[0].transform === 'translateY(12px)'));
+    assert.ok(panelAnims.some((a) => a.options.duration === 120 && a.keyframes[0].opacity === '0'));
+  } finally {
+    await cleanup(ctx);
+    fake.restore();
+  }
+});
+
+test('动效：FLIP 重排/新卡入场、状态条 wipe 与硬投影回墨、删除退场补位、恢复扣下', async () => {
+  const fake = installFakeWaapi();
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    fake.calls.length = 0;
+
+    // FLIP：旧矩形来自上一帧，新卡按 120ms 卡入
+    const oldCapture = ctx.view._captureCardRects;
+    ctx.view._captureCardRects = () => new Map([['b-k1', { left: 10, top: 20, width: 0, height: 0 }]]);
+    ctx.view.render({ flip: true });
+    const flipAnim = fake.calls.find((c) => c.el.classList.contains('guwu-card')
+      && Array.isArray(c.keyframes) && c.keyframes[0] && c.keyframes[0].transform === 'translate(10px, 20px)');
+    assert.ok(flipAnim);
+    assert.equal(flipAnim.options.duration, 180);
+    const newCardIn = fake.calls.find((c) => c.el.classList.contains('guwu-card')
+      && Array.isArray(c.keyframes) && c.keyframes[0] && c.keyframes[0].transform === 'translateY(8px)');
+    assert.ok(newCardIn);
+    assert.equal(newCardIn.options.duration, 120);
+    ctx.view._captureCardRects = oldCapture;
+
+    // 状态流转：左条自下而上 wipe 180ms + 硬投影染新色回墨 200ms + 状态字替换
+    cardById(root, 'b-k1').click();
+    assert.ok(root.querySelector('.guwu-detail-panel'));
+    fake.calls.length = 0;
+    root.querySelector('.guwu-flow-btn[data-status="闲置"]').click();
+    await tick(); await tick(); await tick();
+    const wipeAnim = fake.calls.find((c) => c.el.classList.contains('guwu-status-wipe'));
+    assert.ok(wipeAnim);
+    assert.equal(wipeAnim.options.duration, 180);
+    assert.deepEqual(wipeAnim.keyframes, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }]);
+    const shadowAnim = fake.calls.find((c) => c.el.classList.contains('guwu-card')
+      && c.options.duration === 200 && Array.isArray(c.keyframes) && c.keyframes[0].boxShadow);
+    assert.ok(shadowAnim);
+    assert.equal(cardById(root, 'b-k1').getAttribute('data-status'), '闲置');
+    assert.equal(cardById(root, 'b-k1').querySelector('.guwu-st').textContent, '闲置');
+    root.querySelector('.guwu-detail-panel .guwu-modal-close').click();
+
+    // 删除：卡片缩 4px 并淡出 120ms，其余补位，删除后给撤销条
+    fake.calls.length = 0;
+    cardById(root, 'b-d1').click();
+    fake.calls.length = 0;
+    root.querySelector('.guwu-detail-panel .guwu-btn-danger').click();
+    for (let i = 0; i < 6; i++) await tick();
+    const exitAnim = fake.calls.find((c) => c.el.classList.contains('guwu-card')
+      && Array.isArray(c.keyframes) && c.keyframes[1] && c.keyframes[1].opacity === 0);
+    assert.ok(exitAnim);
+    assert.equal(exitAnim.options.duration, 120);
+    assert.equal(ctx.store.getItems().some((it) => it.id === 'b-d1'), false);
+    assert.equal(root.querySelector('.guwu-undo-bar').hidden, false);
+    assert.ok(root.querySelector('.guwu-undo-text').textContent.includes('已删除「咖啡机」'));
+
+    // 撤销恢复：新卡“扣下” scale 1.02 → 1 + 硬投影 6px → 4px（120ms）
+    fake.calls.length = 0;
+    root.querySelector('.guwu-undo-btn').click();
+    for (let i = 0; i < 6; i++) await tick();
+    const bumpAnim = fake.calls.find((c) => c.el.classList.contains('guwu-card')
+      && c.options.duration === 120 && Array.isArray(c.keyframes)
+      && c.keyframes[0] && c.keyframes[0].transform === 'scale(1.02)');
+    assert.ok(bumpAnim);
+    assert.equal(ctx.store.getItems().some((it) => it.id === 'b-d1'), true);
+  } finally {
+    await cleanup(ctx);
+    fake.restore();
+  }
+});
+
+test('动效：首屏只给前 8 张卡 24ms 错峰，其余卡片直接出现', async () => {
+  const fake = installFakeWaapi();
+  const items = Array.from({ length: 10 }, (_, i) => baseItem({
+    id: `b-m${i}`, name: `物品${i}`, purchase_date: `2026-01-${String(i + 1).padStart(2, '0')}`,
+  }));
+  const ctx = makeContext({ items });
+  try {
+    await ctx.view.onOpen();
+    const anims = fake.calls.filter((c) => c.el.classList.contains('guwu-card'));
+    assert.equal(anims.length, 8);
+    assert.deepEqual(anims.map((a) => a.options.delay), [0, 24, 48, 72, 96, 120, 144, 168]);
+    const animatedIds = anims.map((a) => a.el.getAttribute('data-id'));
+    assert.equal(new Set(animatedIds).size, 8);
+  } finally {
+    await cleanup(ctx);
+    fake.restore();
+  }
+});
+
+test('动效：prefers-reduced-motion 开启时直接落终态，不调用任何动画且 KPI 立即为终值', async () => {
+  const fake = installFakeWaapi();
+  const hadMatchMedia = Object.prototype.hasOwnProperty.call(dom.window, 'matchMedia');
+  const oldMatchMedia = dom.window.matchMedia;
+  dom.window.matchMedia = () => ({ matches: true });
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    assert.equal(fake.calls.length, 0);
+    const root = ctx.view.contentEl;
+    const summary = M.computeSummary(fixtureItems(), '2026-12-31');
+    assert.deepEqual([...root.querySelectorAll('.guwu-kpi-num')].map((n) => n.textContent), [
+      String(summary.inStockCount),
+      moneyParts(summary.inStockSum, '￥').text,
+      moneyParts(summary.dailyCost, '￥', { daily: true }).text,
+    ]);
+    root.querySelector('.guwu-btn-add').click();
+    assert.equal(fake.calls.length, 0);
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
+    assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'));
+  } finally {
+    await cleanup(ctx);
+    fake.restore();
+    if (hadMatchMedia) dom.window.matchMedia = oldMatchMedia;
+    else delete dom.window.matchMedia;
   }
 });

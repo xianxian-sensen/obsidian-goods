@@ -68,6 +68,16 @@
   letter-spacing: 0;
 }
 
+.guwu-kpi-affix {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.guwu-kpi-num {
+  font-variant-numeric: tabular-nums;
+}
+
 .guwu-kpi-label {
   display: block;
   margin-top: 4px;
@@ -266,6 +276,7 @@
   font-size: 13.5px;
   letter-spacing: 0.02em;
   cursor: pointer;
+  transition: transform 60ms ease, box-shadow 60ms ease;
 }
 
 .guwu-btn-add:active {
@@ -969,10 +980,25 @@
   }
 }
 
+.guwu-status-wipe {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  bottom: -2px;
+  z-index: 2;
+  width: 4px;
+  transform-origin: bottom;
+  pointer-events: none;
+}
+
+.guwu-card.is-status-wiping::before {
+  background: var(--guwu-status-old) !important;
+}
+
 /* ===== 第 5 步：移动端真全屏 / 印章头 / 排序下拉 / 底部记一笔 ===== */
 .guwu-mobile-head,
 .guwu-mobile-add,
-.guwu-sort-select {
+.guwu-mobile-sort {
   display: none;
 }
 
@@ -1089,16 +1115,65 @@
     display: none;
   }
 
-  .guwu-sort-select {
+  .guwu-mobile-sort {
+    position: relative;
     display: block;
     flex: 1 1 42%;
     min-width: 0;
+  }
+
+  .guwu-sort-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
     border: 1.5px solid var(--guwu-ink);
     border-radius: 0;
     background: transparent;
     padding: 7px 10px;
     color: var(--guwu-ink);
     font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .guwu-sort-trigger::after {
+    content: "▾";
+    flex: none;
+    color: var(--guwu-muted);
+    font-size: 11px;
+  }
+
+  .guwu-sort-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 35;
+    border: 1.5px solid var(--guwu-ink);
+    background: var(--guwu-paper);
+    box-shadow: 4px 4px 0 var(--guwu-ink);
+    padding: 4px 0;
+  }
+
+  .guwu-sort-option {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 9px 12px;
+    color: var(--guwu-ink);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .guwu-sort-option.on,
+  .guwu-sort-option:hover {
+    background: var(--guwu-ink);
+    color: var(--guwu-paper);
   }
 
   .guwu-tools .guwu-btn-add {
@@ -1125,6 +1200,7 @@
     font-weight: 800;
     letter-spacing: 0.03em;
     cursor: pointer;
+    transition: transform 60ms ease, box-shadow 60ms ease;
   }
 
   .guwu-mobile-add:active {
@@ -1190,5 +1266,18 @@
 
   .guwu-context-menu {
     display: none;
+  }
+}
+
+
+/* 系统开启“减少动态效果”时全部直达终态，不做过渡 */
+@media (prefers-reduced-motion: reduce) {
+  .guwu-root,
+  .guwu-root *,
+  .guwu-root *::before,
+  .guwu-root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
