@@ -2,6 +2,7 @@
 
 const { ItemView, Notice, setIcon } = require('obsidian');
 const M = require('../model/belongings');
+const { searchIcons, getIconLabel } = require('../model/icons');
 const { BelongingsStore } = require('../store');
 const { normalizeSettings, resolveTheme, moneyParts, moneyText } = require('../settings');
 const { h, clear } = require('../ui/dom');
@@ -84,6 +85,7 @@ class BelongingsView extends ItemView {
   }
 
   async onOpen() {
+    if (this.contentEl && this.contentEl.classList) this.contentEl.classList.add('guwu-host');
     this._settingsToState();
     this._buildSkeleton();
     this._bindEvents();
@@ -118,6 +120,7 @@ class BelongingsView extends ItemView {
       this._cssRef = null;
     }
     if (this._ownsStore && this.store && typeof this.store.close === 'function') this.store.close();
+    if (this.contentEl && this.contentEl.classList) this.contentEl.classList.remove('guwu-host');
     clear(this.contentEl);
   }
 
@@ -1159,7 +1162,16 @@ class BelongingsView extends ItemView {
     fields.appendChild(this._field('日均成本', dailyNode));
 
     fields.appendChild(this._field('分类', M.categoryLabel(item)));
-    fields.appendChild(this._field('图标', item.icon || '未设置'));
+    const iconValue = document.createDocumentFragment();
+    if (item.icon) {
+      const iconGlyph = h('span', { class: 'guwu-detail-icon-glyph', 'aria-hidden': 'true' });
+      safeSetIcon(iconGlyph, item.icon);
+      iconValue.appendChild(iconGlyph);
+      iconValue.appendChild(h('span', { class: 'guwu-detail-icon-label', text: getIconLabel(item.icon) }));
+    } else {
+      iconValue.appendChild(document.createTextNode('自动（按分类首字）'));
+    }
+    fields.appendChild(this._field('图标', iconValue));
     fields.appendChild(this._field('描述', item.description || '—'));
     fields.appendChild(this._field('出离日期', item.exit_date || '—'));
     if (item.current_status === '已转卖') {
@@ -1308,8 +1320,24 @@ class BelongingsView extends ItemView {
     const suggestList = h('div', { class: 'guwu-suggest-list', hidden: true });
     const suggestWrap = h('div', { class: 'guwu-suggest-wrap' }, categoryInput, suggestList);
 
-    const iconInput = h('input', { type: 'text', class: 'guwu-input', placeholder: 'lucide 图标名（可选）', 'aria-label': '图标', autocomplete: 'off' });
-    iconInput.value = initial.icon;
+    let selectedIcon = initial.icon || '';
+    const iconPreview = h('span', { class: 'guwu-icon-select-preview', 'aria-hidden': 'true' });
+    const iconSelectText = h('span', { class: 'guwu-icon-select-text' });
+    const iconSelectBtn = h('button', {
+      type: 'button',
+      class: 'guwu-icon-select',
+      'aria-label': '选择图标',
+      'aria-haspopup': 'true',
+      'aria-expanded': 'false',
+    }, iconPreview, iconSelectText, h('span', { class: 'guwu-icon-select-caret', 'aria-hidden': 'true', text: '▾' }));
+    const iconSearch = h('input', {
+      type: 'search', class: 'guwu-input guwu-icon-search', placeholder: '搜图标：耳机、书、衣服…', 'aria-label': '搜索图标', autocomplete: 'off',
+    });
+    const iconAutoBtn = h('button', { type: 'button', class: 'guwu-icon-auto', text: '自动：使用分类首字' });
+    const iconGrid = h('div', { class: 'guwu-icon-grid', role: 'listbox', 'aria-label': '选择图标' });
+    const iconPicker = h('div', { class: 'guwu-icon-picker', hidden: true }, iconSearch, iconAutoBtn, iconGrid);
+    const iconControl = h('div', { class: 'guwu-icon-field' }, iconSelectBtn, iconPicker);
+    let iconPickerOpen = false;
     const descriptionInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '一句话描述（可选）', 'aria-label': '描述', autocomplete: 'off' });
     descriptionInput.value = initial.description;
 
@@ -1333,7 +1361,12 @@ class BelongingsView extends ItemView {
     const priceRow = makeRow('purchase_price', '原价', priceInput);
     const dateRow = makeRow('purchase_date', '购入日期', dateInput);
     const categoryRow = makeRow('category', '分类', suggestWrap);
-    const iconRow = makeRow('icon', '图标', iconInput);
+    // 不用 label 包裹：label 会把点击转发给内部按钮，导致选择器刚打开就被关掉
+    const iconRow = h('div', { class: 'guwu-form-row', 'data-field': 'icon' },
+      h('span', { class: 'guwu-form-label', text: '图标' }),
+      iconControl,
+      h('p', { class: 'guwu-field-error', hidden: true }),
+    );
     const descRow = makeRow('description', '描述', descriptionInput);
     const exitRow = makeRow('exit_date', '出离日期', exitDateInput);
     const soldRow = makeRow('sold_price', '转卖售价', soldInput);
@@ -1377,6 +1410,81 @@ class BelongingsView extends ItemView {
     };
     updateExitVisibility();
 
+    const updateIconSelect = () => {
+      clear(iconPreview);
+      delete iconPreview.dataset.icon;
+      iconSelectBtn.dataset.icon = selectedIcon;
+      if (selectedIcon) {
+        safeSetIcon(iconPreview, selectedIcon);
+        iconPreview.dataset.icon = selectedIcon;
+        iconSelectText.textContent = getIconLabel(selectedIcon) || '已选图标';
+      } else {
+        const raw = categoryInput.value.trim();
+        if (raw) iconPreview.textContent = Array.from(raw)[0] || '';
+        else safeSetIcon(iconPreview, 'package');
+        iconSelectText.textContent = '自动（按分类首字）';
+      }
+      iconSelectBtn.setAttribute('aria-label', `选择图标，当前：${iconSelectText.textContent}`);
+    };
+    const renderIconGrid = () => {
+      clear(iconGrid);
+      const matches = searchIcons(iconSearch.value);
+      if (!matches.length) {
+        iconGrid.appendChild(h('div', { class: 'guwu-icon-empty', text: '没有匹配的图标' }));
+        return;
+      }
+      for (const item of matches) {
+        const btn = h('button', {
+          type: 'button',
+          class: 'guwu-icon-option' + (selectedIcon === item.name ? ' on' : ''),
+          'data-icon': item.name,
+          role: 'option',
+          'aria-selected': selectedIcon === item.name ? 'true' : 'false',
+          'aria-label': item.label,
+        });
+        const glyph = h('span', { class: 'guwu-icon-option-glyph', 'aria-hidden': 'true' });
+        safeSetIcon(glyph, item.name);
+        btn.appendChild(glyph);
+        btn.appendChild(h('span', { class: 'guwu-icon-option-label', text: item.label }));
+        btn.addEventListener('click', () => {
+          selectedIcon = item.name;
+          updateIconSelect();
+          closeIconPicker();
+        });
+        iconGrid.appendChild(btn);
+      }
+    };
+    const openIconPicker = () => {
+      iconPickerOpen = true;
+      iconPicker.hidden = false;
+      iconSelectBtn.setAttribute('aria-expanded', 'true');
+      iconSearch.value = '';
+      renderIconGrid();
+      if (typeof iconSearch.focus === 'function') iconSearch.focus();
+    };
+    const closeIconPicker = () => {
+      iconPickerOpen = false;
+      iconPicker.hidden = true;
+      iconSelectBtn.setAttribute('aria-expanded', 'false');
+    };
+    iconSelectBtn.addEventListener('click', () => {
+      if (iconPickerOpen) closeIconPicker();
+      else openIconPicker();
+    });
+    iconAutoBtn.addEventListener('click', () => {
+      selectedIcon = '';
+      updateIconSelect();
+      closeIconPicker();
+    });
+    iconSearch.addEventListener('input', renderIconGrid);
+    iconSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') e.preventDefault();
+    });
+    categoryInput.addEventListener('input', () => {
+      if (!selectedIcon) updateIconSelect();
+    });
+    updateIconSelect();
+
     const formError = h('p', { class: 'guwu-form-error', hidden: true });
     const cancelBtn = h('button', { type: 'button', class: 'guwu-btn-plain', text: '取消' });
     const submitBtn = h('button', { type: 'submit', class: 'guwu-btn-add', text: '保存' });
@@ -1400,7 +1508,7 @@ class BelongingsView extends ItemView {
     const readValues = () => ({
       name: nameInput.value.trim(),
       category: categoryInput.value.trim(),
-      icon: iconInput.value.trim(),
+      icon: selectedIcon,
       purchase_price: priceInput.value.trim(),
       purchase_date: dateInput.value,
       current_status: selectedStatus,
@@ -1412,6 +1520,10 @@ class BelongingsView extends ItemView {
     const isDirty = () => JSON.stringify(readValues()) !== baseline;
 
     entry.requestClose = () => {
+      if (iconPickerOpen) {
+        closeIconPicker();
+        return;
+      }
       if (!isDirty()) this._removeOverlay(entry);
       else this._openDiscardConfirm(entry);
     };
@@ -1461,7 +1573,10 @@ class BelongingsView extends ItemView {
         btn.addEventListener('mousedown', (e) => e.preventDefault());
         btn.addEventListener('click', () => {
           categoryInput.value = hItem.category;
-          if (hItem.lastIcon) iconInput.value = hItem.lastIcon;
+          if (hItem.lastIcon) {
+            selectedIcon = hItem.lastIcon;
+            updateIconSelect();
+          }
           hideSuggest();
         });
         suggestList.appendChild(btn);

@@ -599,7 +599,7 @@ test('分类联想：按频次排序，点选带出上次图标', async () => {
     assert.deepEqual([...suggest.querySelectorAll('.guwu-suggest-item span')].map((el) => el.textContent), ['数码', '家电']);
     suggest.querySelector('.guwu-suggest-item[data-category="数码"]').click();
     assert.equal(catInput.value, '数码');
-    assert.equal(panel.querySelector('input[aria-label="图标"]').value, 'keyboard');
+    assert.equal(panel.querySelector('.guwu-icon-select').dataset.icon, 'keyboard');
     assert.equal(suggest.hidden, true);
   } finally {
     await cleanup(ctx);
@@ -622,6 +622,7 @@ test('详情弹窗：字段全览、日均在库/离场口径、点卡打开与�
     const expectedDaily = moneyText(M.dailyCost(fixtureItems()[0], '2026-12-31'), '￥', { daily: true });
     assert.equal(panel.querySelector('.guwu-detail-daily').textContent, expectedDaily);
     assert.ok(text.includes('/天 · 越用越便宜'));
+    assert.equal(panel.querySelector('.guwu-detail-icon-label').textContent, '键盘');
     assert.equal(panel.querySelector('.guwu-flow-btn.on').getAttribute('data-status'), '使用中');
     assert.ok(panel.querySelector('.guwu-btn-plain').textContent === '编辑');
     assert.ok(panel.querySelector('.guwu-btn-danger').textContent === '删除');
@@ -1144,5 +1145,59 @@ test('动效：prefers-reduced-motion 开启时直接落终态，不调用任何
     fake.restore();
     if (hadMatchMedia) dom.window.matchMedia = oldMatchMedia;
     else delete dom.window.matchMedia;
+  }
+});
+
+test('图标选择：不手写图标名，可搜索点选、自动兜底并随表单保存', async () => {
+  notices.length = 0;
+  const ctx = makeContext({ items: [] });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    root.querySelector('.guwu-btn-add').click();
+    const panel = document.querySelector('.guwu-form-panel');
+    const form = panel.querySelector('form');
+    const trigger = panel.querySelector('.guwu-icon-select');
+    const picker = panel.querySelector('.guwu-icon-picker');
+    const search = picker.querySelector('.guwu-icon-search');
+    const catInput = panel.querySelector('input[aria-label="分类"]');
+
+    assert.equal(trigger.dataset.icon, '');
+    assert.equal(trigger.querySelector('.guwu-icon-select-text').textContent, '自动（按分类首字）');
+    catInput.value = '数码';
+    catInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(trigger.querySelector('.guwu-icon-select-preview').textContent, '数');
+
+    trigger.click();
+    assert.equal(picker.hidden, false);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    assert.ok(picker.querySelectorAll('.guwu-icon-option').length >= 40);
+
+    search.value = '耳机';
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const options = [...picker.querySelectorAll('.guwu-icon-option')];
+    assert.deepEqual(options.map((o) => o.dataset.icon), ['headphones']);
+    options[0].click();
+    assert.equal(picker.hidden, true);
+    assert.equal(trigger.dataset.icon, 'headphones');
+    assert.equal(trigger.querySelector('.guwu-icon-select-text').textContent, '耳机');
+
+    trigger.click();
+    picker.querySelector('.guwu-icon-auto').click();
+    assert.equal(trigger.dataset.icon, '');
+    assert.equal(picker.hidden, true);
+
+    trigger.click();
+    search.value = '键盘';
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    picker.querySelector('.guwu-icon-option[data-icon="keyboard"]').click();
+    panel.querySelector('input[aria-label="名称"]').value = '机械键盘';
+    panel.querySelector('input[aria-label="原价"]').value = '599';
+    await submitForm(form);
+    const parsed = parseBelongings(ctx.vault.files.get(DATA_PATH).content);
+    assert.equal(parsed.items[0].icon, 'keyboard');
+    assert.equal(root.querySelector('.guwu-card-icon').dataset.icon, 'keyboard');
+  } finally {
+    await cleanup(ctx);
   }
 });
