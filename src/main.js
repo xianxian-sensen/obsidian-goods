@@ -17,7 +17,7 @@ class GuwuPlugin extends Plugin {
 
     this.addCommand({
       id: 'open-belongings',
-      name: '归物：打开归物本',
+      name: 'goods：打开归物本',
       callback: () => this.activateView(),
     });
   }

@@ -38,7 +38,8 @@ if (manifest && versions && manifest.version && !versions[manifest.version]) {
   fail(`versions.json 缺少 ${manifest.version}`);
 }
 if (manifest) {
-  if (manifest.id !== 'guwu') fail(`manifest.id 应为 guwu，实际为 ${manifest.id}`);
+  if (manifest.id !== 'goods') fail(`manifest.id 应为 goods，实际为 ${manifest.id}`);
+  if (manifest.name !== 'goods') fail(`manifest.name 应为 goods，实际为 ${manifest.name}`);
   if (!manifest.minAppVersion) fail('manifest.json 缺 minAppVersion');
   if (manifest.isDesktopOnly !== false) fail('manifest.json 应设置 isDesktopOnly: false');
 }

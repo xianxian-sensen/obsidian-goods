@@ -6,7 +6,7 @@ const { BelongingsStore } = require('../store');
 const { normalizeSettings, resolveTheme, moneyParts, moneyText } = require('../settings');
 const { h, clear } = require('../ui/dom');
 
-const VIEW_TYPE = 'guwu-belongings';
+const VIEW_TYPE = 'goods-belongings';
 const STATUS_CLASS = Object.freeze({
   '使用中': 'use',
   '闲置': 'idle',
