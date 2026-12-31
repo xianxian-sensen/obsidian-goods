@@ -44,18 +44,27 @@ function formatDateTime(date = new Date()) {
 }
 
 // 解析 YYYY-MM-DD 为 UTC 零点，保证跨时区也不会把日历日算偏。
+// 同一天的日期在排序/汇总/卡片里会被反复解析，这里做有界缓存避免重复跑正则和 Date。
+const DATE_MS_CACHE = new Map();
 function parseDateMs(value) {
   if (typeof value !== 'string') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const ms = Date.UTC(y, mo - 1, d);
-  const dt = new Date(ms);
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
-  return ms;
+  const key = value.trim();
+  if (DATE_MS_CACHE.has(key)) return DATE_MS_CACHE.get(key);
+  let result = null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      const ms = Date.UTC(y, mo - 1, d);
+      const dt = new Date(ms);
+      if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) result = ms;
+    }
+  }
+  if (DATE_MS_CACHE.size > 4000) DATE_MS_CACHE.clear();
+  DATE_MS_CACHE.set(key, result);
+  return result;
 }
 
 function isValidDate(value) {
@@ -249,8 +258,12 @@ function filterBySearch(items, query = '') {
   const list = Array.isArray(items) ? items : [];
   const q = String(query || '').trim().toLowerCase();
   if (!q) return list.slice();
-  return list.filter((it) => [it.name, it.category, it.description]
-    .some((v) => String(v || '').toLowerCase().includes(q)));
+  return list.filter((it) => {
+    if (it.name && String(it.name).toLowerCase().includes(q)) return true;
+    if (it.category && String(it.category).toLowerCase().includes(q)) return true;
+    if (it.description && String(it.description).toLowerCase().includes(q)) return true;
+    return false;
+  });
 }
 
 function filterByYear(items, year) {

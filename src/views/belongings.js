@@ -96,8 +96,12 @@ class BelongingsView extends ItemView {
     this._docClickHandler = null;
     this._motion = new MotionController();
     this._kpiPrev = null;
+    this._kpiSig = '';
     this._didIntro = false;
     this._sortMenuOpen = false;
+    this._cardPool = new Map();
+    this._toolsYearsKey = null;
+    this._toolsSortKey = null;
   }
 
   getViewType() {
@@ -259,6 +263,10 @@ class BelongingsView extends ItemView {
       mobileSort, sortTrigger, sortMenu, addBtn, mobileAddBtn,
       countNote, errorBox, grid, undoBar,
     };
+    this._cardPool = new Map();
+    this._kpiSig = '';
+    this._toolsYearsKey = null;
+    this._toolsSortKey = null;
   }
 
   _bindEvents() {
@@ -283,19 +291,20 @@ class BelongingsView extends ItemView {
 
     r.searchInput.addEventListener('input', () => {
       this.state.query = r.searchInput.value;
-      this.render({ flip: true });
+      // 搜索只影响列表和计数，不重建 KPI / 标签 / 工具行；打字时不抓卡片位置做 FLIP，避免每键触发整页布局
+      this.render({ listOnly: true });
     });
 
     r.searchClear.addEventListener('click', () => {
       this.state.query = '';
       r.searchInput.value = '';
       r.searchInput.focus();
-      this.render({ flip: true });
+      this.render({ listOnly: true, flip: true });
     });
 
     r.yearSelect.addEventListener('change', () => {
       this.state.year = r.yearSelect.value || '全部年份';
-      this.render({ flip: true });
+      this.render({ listOnly: true, flip: true });
     });
 
     r.sortWrap.addEventListener('click', (e) => {
@@ -304,7 +313,7 @@ class BelongingsView extends ItemView {
       const sort = btn.getAttribute('data-sort');
       if (M.SORTS.includes(sort)) {
         this.state.sort = sort;
-        this.render({ flip: true });
+        this.render({ listOnly: true, flip: true });
       }
     });
 
@@ -321,7 +330,7 @@ class BelongingsView extends ItemView {
       this._closeSortMenu();
       if (M.SORTS.includes(sort)) {
         this.state.sort = sort;
-        this.render({ flip: true });
+        this.render({ listOnly: true, flip: true });
       }
     });
 
@@ -445,7 +454,7 @@ class BelongingsView extends ItemView {
     return this.state.items.find((it) => it.id === id) || null;
   }
 
-  _visibleItems() {
+  _visibleItems(today) {
     const items = this.state.items;
     let list;
     if (this.state.filter === EXTRA_FILTER_EXITED) {
@@ -455,34 +464,48 @@ class BelongingsView extends ItemView {
     }
     list = M.filterBySearch(list, this.state.query);
     list = M.filterByYear(list, this.state.year);
-    return M.sortItems(list, this.state.sort, M.formatDate(this._now()));
+    return M.sortItems(list, this.state.sort, today || M.formatDate(this._now()));
   }
 
-  _viewModel() {
+  _viewModel(options = {}) {
+    const { listOnly = false } = options;
     const items = this.state.items;
     const today = M.formatDate(this._now());
-    const years = M.availableYears(items);
+    const reuse = listOnly && this._lastSummary && this._lastItems === items && this._lastToday === today;
+    const years = reuse && this._lastYears ? this._lastYears : M.availableYears(items);
     if (this.state.year !== '全部年份' && !years.includes(this.state.year)) this.state.year = '全部年份';
-    const summary = M.computeSummary(items, today);
-    const list = this._visibleItems();
+    const summary = reuse ? this._lastSummary : M.computeSummary(items, today);
+    const list = this._visibleItems(today);
+    if (!listOnly || !reuse) {
+      this._lastItems = items;
+      this._lastToday = today;
+      this._lastYears = years;
+      this._lastSummary = summary;
+    }
     return { items, today, years, summary, list };
   }
 
   render(options = {}) {
-    const { silent = false, flip = false, oldRects = null } = options;
+    const { silent = false, flip = false, oldRects = null, listOnly = false } = options;
     const r = this._refs;
     if (!r.root) return;
     const beforeRects = (!silent && flip) ? (oldRects || this._captureCardRects()) : null;
-    const intro = !silent && !this._didIntro;
-    this.applyTheme();
-    const vm = this._viewModel();
-    this._renderMobileHead(vm);
-    this._renderHero(vm);
-    this._renderKpis(vm, { animate: !silent });
-    this._renderChips(vm);
-    this._renderTools(vm);
-    this._renderCountNote(vm);
-    this._renderError();
+    const intro = !silent && !listOnly && !this._didIntro;
+    if (!listOnly) this.applyTheme();
+    const vm = this._viewModel({ listOnly });
+    if (!listOnly) {
+      this._renderMobileHead(vm);
+      this._renderHero(vm);
+      this._renderKpis(vm, { animate: !silent });
+      this._renderChips(vm);
+      this._renderTools(vm);
+      this._renderCountNote(vm);
+      this._renderError();
+    } else {
+      this._renderHero(vm);
+      this._renderTools(vm);
+      this._renderCountNote(vm);
+    }
     this._renderGrid(vm, { silent, intro, flipRects: beforeRects });
     if (intro) this._playTitleIntro();
     this._didIntro = true;
@@ -492,7 +515,8 @@ class BelongingsView extends ItemView {
     const rects = new Map();
     const grid = this._refs.grid;
     if (!grid) return rects;
-    for (const card of grid.querySelectorAll('.guwu-card')) {
+    for (const card of grid.children) {
+      if (!card.classList || !card.classList.contains('guwu-card')) continue;
       const id = card.getAttribute('data-id');
       if (!id || typeof card.getBoundingClientRect !== 'function') continue;
       const rect = card.getBoundingClientRect();
@@ -635,9 +659,30 @@ class BelongingsView extends ItemView {
 
   _renderKpis(vm, { animate = true } = {}) {
     const box = this._refs.kpis;
-    clear(box);
     const { summary } = vm;
     const unit = this.settings.amountUnit;
+    const sig = [summary.inStockCount, summary.inStockSum, summary.dailyCost, summary.exitedCount, summary.recovered, unit].join('|');
+    if (this._kpiSig === sig && box.children.length) {
+      this._syncKpiPressed();
+      if (!animate) {
+        // 静默重渲要直接落终态：停掉可能还在滚的数字并写回最终值，不重建 KPI 节点
+        this._motion.cancelNumber('count');
+        this._motion.cancelNumber('inStockSum');
+        this._motion.cancelNumber('dailyCost');
+        const nums = box.querySelectorAll('.guwu-kpi-num');
+        if (nums[0]) nums[0].textContent = String(summary.inStockCount);
+        if (nums[1]) nums[1].textContent = moneyParts(summary.inStockSum, unit).text;
+        if (nums[2]) nums[2].textContent = moneyParts(summary.dailyCost, unit, { daily: true }).text;
+      }
+      this._kpiPrev = {
+        count: summary.inStockCount,
+        inStockSum: summary.inStockSum,
+        dailyCost: summary.dailyCost,
+      };
+      return;
+    }
+    clear(box);
+    this._kpiSig = sig;
     const prev = this._kpiPrev || { count: 0, inStockSum: 0, dailyCost: 0 };
 
     if (!animate) {
@@ -719,6 +764,15 @@ class BelongingsView extends ItemView {
     };
   }
 
+  _syncKpiPressed() {
+    const box = this._refs.kpis;
+    if (!box) return;
+    for (const el of box.querySelectorAll('[data-kpi-filter]')) {
+      const pressed = this.state.filter === el.getAttribute('data-kpi-filter');
+      el.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    }
+  }
+
   _renderChips(vm) {
     const box = this._refs.chips;
     clear(box);
@@ -736,40 +790,49 @@ class BelongingsView extends ItemView {
 
   _renderTools(vm) {
     const r = this._refs;
-    clear(r.yearSelect);
-    r.yearSelect.appendChild(h('option', { value: '全部年份', text: '全部年份' }));
-    for (const y of vm.years) r.yearSelect.appendChild(h('option', { value: y, text: y }));
-    r.yearSelect.value = this.state.year;
-
-    clear(r.sortWrap);
-    for (const sort of M.SORTS) {
-      const active = this.state.sort === sort;
-      r.sortWrap.appendChild(h('button', {
-        type: 'button',
-        class: 'guwu-sort-btn' + (active ? ' on' : ''),
-        'data-sort': sort,
-        'aria-pressed': active ? 'true' : 'false',
-        text: M.SORT_LABELS[sort],
-      }));
+    const yearsKey = vm.years.join('\u0001');
+    if (this._toolsYearsKey !== yearsKey) {
+      clear(r.yearSelect);
+      r.yearSelect.appendChild(h('option', { value: '全部年份', text: '全部年份' }));
+      for (const y of vm.years) r.yearSelect.appendChild(h('option', { value: y, text: y }));
+      this._toolsYearsKey = yearsKey;
     }
+    if (r.yearSelect.value !== this.state.year) r.yearSelect.value = this.state.year;
 
-    clear(r.sortMenu);
-    for (const sort of M.SORTS) {
-      const active = this.state.sort === sort;
-      r.sortMenu.appendChild(h('button', {
-        type: 'button',
-        class: 'guwu-sort-option' + (active ? ' on' : ''),
-        role: 'option',
-        'aria-selected': active ? 'true' : 'false',
-        'data-sort': sort,
-        text: M.SORT_LABELS[sort],
-      }));
+    if (this._toolsSortKey !== this.state.sort) {
+      clear(r.sortWrap);
+      for (const sort of M.SORTS) {
+        const active = this.state.sort === sort;
+        r.sortWrap.appendChild(h('button', {
+          type: 'button',
+          class: 'guwu-sort-btn' + (active ? ' on' : ''),
+          'data-sort': sort,
+          'aria-pressed': active ? 'true' : 'false',
+          text: M.SORT_LABELS[sort],
+        }));
+      }
+
+      clear(r.sortMenu);
+      for (const sort of M.SORTS) {
+        const active = this.state.sort === sort;
+        r.sortMenu.appendChild(h('button', {
+          type: 'button',
+          class: 'guwu-sort-option' + (active ? ' on' : ''),
+          role: 'option',
+          'aria-selected': active ? 'true' : 'false',
+          'data-sort': sort,
+          text: M.SORT_LABELS[sort],
+        }));
+      }
+      r.sortTrigger.textContent = `排序：${M.SORT_LABELS[this.state.sort]}`;
+      this._toolsSortKey = this.state.sort;
     }
-    r.sortTrigger.textContent = `排序：${M.SORT_LABELS[this.state.sort]}`;
-    r.sortTrigger.setAttribute('aria-expanded', this._sortMenuOpen ? 'true' : 'false');
+    const expanded = this._sortMenuOpen ? 'true' : 'false';
+    if (r.sortTrigger.getAttribute('aria-expanded') !== expanded) r.sortTrigger.setAttribute('aria-expanded', expanded);
 
     if (r.searchInput.value !== this.state.query) r.searchInput.value = this.state.query;
-    r.searchClear.hidden = this.state.query === '';
+    const clearHidden = this.state.query === '';
+    if (r.searchClear.hidden !== clearHidden) r.searchClear.hidden = clearHidden;
   }
 
   _renderCountNote(vm) {
@@ -799,22 +862,40 @@ class BelongingsView extends ItemView {
   _renderGrid(vm, { silent = false, intro = false, flipRects = null } = {}) {
     const grid = this._refs.grid;
     this._motion.cancelWithin(grid);
-    clear(grid);
     grid.classList.remove('is-empty');
+
+    const pool = this._cardPool || (this._cardPool = new Map());
+    const liveIds = new Set(vm.items.map((it) => it.id));
+    for (const id of [...pool.keys()]) {
+      if (!liveIds.has(id)) pool.delete(id);
+    }
 
     if (vm.items.length === 0) {
       grid.classList.add('is-empty');
-      grid.appendChild(this._emptyState('这里还没有物品', '点「记一笔」登记第一个物品'));
+      this._replaceGridChildren(grid, this._emptyState('这里还没有物品', '点「记一笔」登记第一个物品'));
       return;
     }
     if (vm.list.length === 0) {
       grid.classList.add('is-empty');
-      grid.appendChild(this._emptyState('没有符合条件的物品', '换个筛选条件，或清除搜索'));
+      this._replaceGridChildren(grid, this._emptyState('没有符合条件的物品', '换个筛选条件，或清除搜索'));
       return;
     }
 
-    const cards = vm.list.map((item, idx) => this._renderCard(item, idx, vm.today));
-    for (const card of cards) grid.appendChild(card);
+    const cards = [];
+    for (let idx = 0; idx < vm.list.length; idx += 1) {
+      const item = vm.list[idx];
+      let card = pool.get(item.id);
+      if (!card) {
+        card = this._renderCard(item, idx, vm.today);
+        pool.set(item.id, card);
+      } else {
+        this._applyCard(card, item, idx, vm.today);
+      }
+      cards.push(card);
+    }
+    const frag = document.createDocumentFragment();
+    for (const card of cards) frag.appendChild(card);
+    this._replaceGridChildren(grid, frag);
 
     if (silent) return;
 
@@ -845,6 +926,15 @@ class BelongingsView extends ItemView {
     }
   }
 
+  _replaceGridChildren(grid, node) {
+    if (typeof grid.replaceChildren === 'function') {
+      grid.replaceChildren(node);
+      return;
+    }
+    clear(grid);
+    grid.appendChild(node);
+  }
+
   _emptyState(title, text) {
     return h('div', { class: 'guwu-empty' },
       h('div', { class: 'guwu-empty-title', text: title }),
@@ -862,72 +952,141 @@ class BelongingsView extends ItemView {
   }
 
   _renderCard(item, idx, today) {
-    const exited = M.isExited(item.current_status);
-    const statusCls = STATUS_CLASS[item.current_status] || 'drop';
-    const days = M.companionDays(item, today);
-
-    const icon = h('div', { class: 'guwu-card-icon', 'aria-hidden': 'true' });
-    const categoryRaw = item.category && item.category.trim ? item.category.trim() : '';
-    if (item.icon) {
-      safeSetIcon(icon, item.icon);
-    } else if (categoryRaw) {
-      icon.textContent = Array.from(categoryRaw)[0] || '';
-    } else {
-      safeSetIcon(icon, 'package');
-    }
-
-    const price = h('div', { class: 'guwu-card-price' });
-    price.appendChild(this._moneyNode(item.purchase_price));
-
-    const metaLeft = h('span', { class: 'guwu-card-meta-left' });
-    const metaRight = h('span', { class: 'guwu-card-meta-right' });
-
-    if (M.isInStock(item.current_status)) {
-      metaLeft.textContent = `${item.purchase_date} 起 · ${days} 天`;
-      metaRight.appendChild(document.createTextNode('日均 '));
-      const acc = h('b', { class: 'acc' });
-      acc.appendChild(this._moneyNode(M.dailyCost(item, today), { daily: true }));
-      metaRight.appendChild(acc);
-    } else {
-      metaLeft.appendChild(h('span', {
-        class: 'guwu-meta-range',
-        text: `${item.purchase_date} 起 · 陪伴 ${days} 天`,
-      }));
-      metaLeft.appendChild(h('span', {
-        class: 'guwu-meta-exit',
-        text: `→ ${item.exit_date || '—'}`,
-      }));
-      if (item.current_status === '已转卖' && item.sold_price !== null) {
-        metaRight.appendChild(document.createTextNode('售出 '));
-        const acc = h('b', { class: 'acc' });
-        acc.appendChild(this._moneyNode(item.sold_price));
-        metaRight.appendChild(acc);
-      } else if (item.current_status === '已转卖') {
-        metaRight.textContent = '未记售价';
-      } else {
-        metaRight.textContent = '已丢弃';
-      }
-    }
-
-    const aria = `${item.name}，${item.current_status}，${moneyText(item.purchase_price, this.settings.amountUnit)}`;
+    const refs = {
+      num: h('span', { class: 'guwu-card-num' }),
+      status: h('span', { class: 'guwu-st' }),
+      icon: h('div', { class: 'guwu-card-icon', 'aria-hidden': 'true' }),
+      name: h('h3', { class: 'guwu-card-name' }),
+      price: h('div', { class: 'guwu-card-price' }),
+      meta: h('div', { class: 'guwu-card-meta' }),
+      metaLeft: h('span', { class: 'guwu-card-meta-left' }),
+      metaRight: h('span', { class: 'guwu-card-meta-right' }),
+    };
+    refs.meta.appendChild(refs.metaLeft);
+    refs.meta.appendChild(refs.metaRight);
     const card = h('article', {
-      class: 'guwu-card' + (exited ? ' off' : ''),
+      class: 'guwu-card',
       'data-id': item.id,
-      'data-status': item.current_status,
       role: 'button',
       tabindex: '0',
-      'aria-label': aria,
     },
-      h('div', { class: 'guwu-card-head' },
-        h('span', { class: 'guwu-card-num', text: `NO.${pad2(idx + 1)} — ${M.categoryLabel(item)}` }),
-        h('span', { class: `guwu-st guwu-st--${statusCls}`, text: item.current_status }),
-      ),
-      icon,
-      h('h3', { class: 'guwu-card-name', text: item.name }),
-      price,
-      h('div', { class: 'guwu-card-meta' }, metaLeft, metaRight),
+      h('div', { class: 'guwu-card-head' }, refs.num, refs.status),
+      refs.icon,
+      refs.name,
+      refs.price,
+      refs.meta,
     );
+    card._guwu = {
+      ...refs,
+      numText: null,
+      nameText: null,
+      statusKey: null,
+      iconKey: null,
+      priceKey: null,
+      metaKey: null,
+      aria: null,
+      off: null,
+    };
+    this._applyCard(card, item, idx, today);
     return card;
+  }
+
+  _applyCard(card, item, idx, today) {
+    const s = card._guwu;
+    if (!s) return;
+    const exited = M.isExited(item.current_status);
+    const categoryRaw = item.category && item.category.trim ? item.category.trim() : '';
+    const iconKey = item.icon
+      ? `i:${item.icon}`
+      : (categoryRaw ? `c:${Array.from(categoryRaw)[0] || ''}` : 'p:');
+
+    if (s.off !== exited) {
+      card.classList.toggle('off', exited);
+      s.off = exited;
+    }
+    const statusKey = `${item.current_status}|${STATUS_CLASS[item.current_status] || 'drop'}`;
+    if (s.statusKey !== statusKey) {
+      card.setAttribute('data-status', item.current_status);
+      s.status.className = `guwu-st guwu-st--${STATUS_CLASS[item.current_status] || 'drop'}`;
+      s.status.textContent = item.current_status;
+      s.statusKey = statusKey;
+    }
+
+    const numText = `NO.${pad2(idx + 1)} — ${M.categoryLabel(item)}`;
+    if (s.numText !== numText) {
+      s.num.textContent = numText;
+      s.numText = numText;
+    }
+
+    if (s.nameText !== item.name) {
+      s.name.textContent = item.name;
+      s.nameText = item.name;
+    }
+
+    if (s.iconKey !== iconKey) {
+      clear(s.icon);
+      if (item.icon) {
+        safeSetIcon(s.icon, item.icon);
+      } else if (categoryRaw) {
+        s.icon.textContent = Array.from(categoryRaw)[0] || '';
+      } else {
+        safeSetIcon(s.icon, 'package');
+      }
+      s.iconKey = iconKey;
+    }
+
+    const unit = this.settings.amountUnit;
+    const priceKey = `${unit}|${item.purchase_price}`;
+    if (s.priceKey !== priceKey) {
+      clear(s.price);
+      s.price.appendChild(this._moneyNode(item.purchase_price));
+      s.priceKey = priceKey;
+    }
+
+    const days = M.companionDays(item, today);
+    let metaKey;
+    if (M.isInStock(item.current_status)) {
+      metaKey = `in|${item.purchase_date}|${days}|${moneyText(M.dailyCost(item, today), unit, { daily: true })}`;
+    } else {
+      metaKey = `out|${item.current_status}|${item.purchase_date}|${days}|${item.exit_date || ''}|${item.sold_price === null || item.sold_price === undefined ? '' : item.sold_price}|${unit}`;
+    }
+    if (s.metaKey !== metaKey) {
+      clear(s.metaLeft);
+      clear(s.metaRight);
+      if (M.isInStock(item.current_status)) {
+        s.metaLeft.textContent = `${item.purchase_date} 起 · ${days} 天`;
+        s.metaRight.appendChild(document.createTextNode('日均 '));
+        const acc = h('b', { class: 'acc' });
+        acc.appendChild(this._moneyNode(M.dailyCost(item, today), { daily: true }));
+        s.metaRight.appendChild(acc);
+      } else {
+        s.metaLeft.appendChild(h('span', {
+          class: 'guwu-meta-range',
+          text: `${item.purchase_date} 起 · 陪伴 ${days} 天`,
+        }));
+        s.metaLeft.appendChild(h('span', {
+          class: 'guwu-meta-exit',
+          text: `→ ${item.exit_date || '—'}`,
+        }));
+        if (item.current_status === '已转卖' && item.sold_price !== null) {
+          s.metaRight.appendChild(document.createTextNode('售出 '));
+          const acc = h('b', { class: 'acc' });
+          acc.appendChild(this._moneyNode(item.sold_price));
+          s.metaRight.appendChild(acc);
+        } else if (item.current_status === '已转卖') {
+          s.metaRight.textContent = '未记售价';
+        } else {
+          s.metaRight.textContent = '已丢弃';
+        }
+      }
+      s.metaKey = metaKey;
+    }
+
+    const aria = `${item.name}，${item.current_status}，${moneyText(item.purchase_price, unit)}`;
+    if (s.aria !== aria) {
+      card.setAttribute('aria-label', aria);
+      s.aria = aria;
+    }
   }
 
   async _syncAfterWrite({ oldRects = null } = {}) {
