@@ -39,11 +39,34 @@ class GuwuPlugin extends Plugin {
 
   async activateView() {
     const workspace = this.app.workspace;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const isMainLeaf = (leaf) => {
+      if (!leaf) return false;
+      // 主工作区的根是 rootSplit；侧边栏（含移动端抽屉）的根是 leftSplit/rightSplit
+      if (typeof leaf.getRoot === 'function' && workspace.rootSplit) {
+        try {
+          return leaf.getRoot() === workspace.rootSplit;
+        } catch (e) {
+          return true;
+        }
+      }
+      return true;
+    };
+    const leaves = workspace.getLeavesOfType(VIEW_TYPE);
+    let leaf = leaves.find(isMainLeaf) || null;
     if (!leaf) {
-      // 独立标签页打开在主工作区，不注册侧边栏入口、不占用右侧边栏
-      leaf = workspace.getLeaf(true);
+      // 旧版本或恢复布局遗留在侧边栏里的视图直接移除，不在侧边栏复用
+      for (const stale of leaves) {
+        if (!isMainLeaf(stale) && typeof stale.detach === 'function') stale.detach();
+      }
+      leaf = workspace.getLeaf('tab');
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
+    if (this.app.isMobile) {
+      for (const dock of [workspace.leftSplit, workspace.rightSplit]) {
+        try {
+          if (dock && dock.collapsed === false && typeof dock.collapse === 'function') dock.collapse();
+        } catch (e) { /* 忽略抽屉收起失败 */ }
+      }
     }
     workspace.revealLeaf(leaf);
     return leaf;
