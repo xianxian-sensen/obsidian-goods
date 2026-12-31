@@ -13,8 +13,6 @@ class GuwuPlugin extends Plugin {
     this.registerView(VIEW_TYPE, (leaf) => new BelongingsView(leaf, this));
     this.addSettingTab(new GuwuSettingTab(this.app, this));
 
-    this.addRibbonIcon('archive', '打开归物本', () => this.activateView());
-
     this.addCommand({
       id: 'open-belongings',
       name: 'goods：打开归物本',
@@ -43,7 +41,8 @@ class GuwuPlugin extends Plugin {
     const workspace = this.app.workspace;
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) {
-      leaf = workspace.getRightLeaf(false) || workspace.getLeaf(false);
+      // 独立标签页打开在主工作区，不注册侧边栏入口、不占用右侧边栏
+      leaf = workspace.getLeaf(true);
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     workspace.revealLeaf(leaf);
