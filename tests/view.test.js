@@ -134,7 +134,7 @@ Module._load = function (request, parent, isMain) {
 const M = require('../src/model/belongings');
 const { serializeItem, DATA_PATH, BelongingsStore, parseBelongings } = require('../src/store');
 const { normalizeSettings, moneyText, moneyParts, GuwuSettingTab } = require('../src/settings');
-const { BelongingsView } = require('../src/views/belongings');
+const { BelongingsView, fitHostInsets } = require('../src/views/belongings');
 
 const TODAY = new Date(2026, 11, 31, 10, 0);
 
@@ -1199,5 +1199,29 @@ test('图标选择：不手写图标名，可搜索点选、自动兜底并随�
     assert.equal(root.querySelector('.guwu-card-icon').dataset.icon, 'keyboard');
   } finally {
     await cleanup(ctx);
+  }
+});
+
+test('移动端顶部安全区：按宿主顶栏底边计算并写入 --guwu-inset-top', () => {
+  const host = document.createElement('div');
+  host.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 390, width: 390, height: 800 });
+  const header = document.createElement('div');
+  header.className = 'view-header';
+  header.getBoundingClientRect = () => ({ top: 0, bottom: 58, left: 0, right: 390, width: 390, height: 58 });
+  document.body.appendChild(host);
+  document.body.appendChild(header);
+  try {
+    fitHostInsets(host, true);
+    assert.equal(host.style.getPropertyValue('--guwu-inset-top'), '58px');
+    // 视图本身已经排在顶栏下方时不再重复加高度
+    host.getBoundingClientRect = () => ({ top: 58, bottom: 800, left: 0, right: 390, width: 390, height: 742 });
+    fitHostInsets(host, true);
+    assert.equal(host.style.getPropertyValue('--guwu-inset-top'), '0px');
+    // 桌面端不写顶部安全区
+    fitHostInsets(host, false);
+    assert.equal(host.style.getPropertyValue('--guwu-inset-top'), '');
+  } finally {
+    header.remove();
+    host.remove();
   }
 });

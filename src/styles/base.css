@@ -71,12 +71,32 @@
   outline-offset: 2px;
 }
 
-/* 宿主是 Obsidian 的 .view-content：去掉它自带的内边距，统一由 .guwu-root 控制 */
+/* 宿主是 Obsidian 的 .view-content：去掉它自带的内边距，统一由 .guwu-root 控制。
+   移动端顶栏浮在内容上方：host 用 --guwu-inset-top 让出顶栏高度，内部 .guwu-root 自己滚动。 */
 .view-content.guwu-host {
   padding: 0 !important;
+  padding-top: var(--guwu-inset-top, 0px) !important;
   margin: 0 !important;
-  overflow-x: hidden;
+  display: flex !important;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden !important;
   box-sizing: border-box;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  background: #fcfcfb;
+}
+
+.theme-dark .view-content.guwu-host {
+  background: #1f1e1b;
+}
+
+.view-content.guwu-host > .guwu-root {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const { ItemView, Notice, setIcon } = require('obsidian');
+const { ItemView, Notice, Platform, setIcon } = require('obsidian');
 const M = require('../model/belongings');
 const { searchIcons, getIconLabel } = require('../model/icons');
 const { BelongingsStore } = require('../store');
@@ -36,6 +36,34 @@ function safeSetIcon(el, name) {
 
 function showNotice(message) {
   if (typeof Notice === 'function') new Notice(message);
+}
+
+/**
+ * 真机移动端：Obsidian 顶栏（标题 + 状态栏）会浮在 .view-content 上方。
+ * 量出顶栏底边压住视图的那一段，写成 --guwu-inset-top，由宿主 padding-top 让出来。
+ * 平板或桌面顶栏不压内容时算出来为 0，不会凭空多出一块空白。
+ */
+function fitHostInsets(host, mobile) {
+  if (!host || !host.style) return;
+  if (!mobile) {
+    host.style.removeProperty('--guwu-inset-top');
+    return;
+  }
+  let top = 0;
+  try {
+    host.style.setProperty('--guwu-inset-top', '0px');
+    top = Math.max(0, Math.round(host.getBoundingClientRect().top || 0));
+  } catch (_) { top = 0; }
+  let chrome = 0;
+  try {
+    for (const el of document.querySelectorAll('.mobile-navbar, .mobile-header, .view-header')) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > 0 && r.bottom < 400) chrome = Math.max(chrome, r.bottom);
+    }
+  } catch (_) { chrome = 0; }
+  let inset = chrome > 0 ? Math.max(0, chrome - top) : (top <= 8 ? 96 : 0);
+  if (inset > 260) inset = 0;
+  host.style.setProperty('--guwu-inset-top', Math.round(inset) + 'px');
 }
 
 class BelongingsView extends ItemView {
@@ -88,9 +116,15 @@ class BelongingsView extends ItemView {
     if (this.contentEl && this.contentEl.classList) this.contentEl.classList.add('guwu-host');
     this._settingsToState();
     this._buildSkeleton();
+    this._fitMobileInsets();
     this._bindEvents();
     this._bindDocumentEvents();
     this._bindHostTheme();
+    this._onResize = () => this._fitMobileInsets();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this._onResize);
+      window.addEventListener('orientationchange', this._onResize);
+    }
     if (typeof this.store.watch === 'function') {
       this._unwatch = this.store.watch((snapshot, err) => this._onExternalChange(snapshot, err));
     }
@@ -98,6 +132,12 @@ class BelongingsView extends ItemView {
   }
 
   async onClose() {
+    if (this._onResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', this._onResize);
+      window.removeEventListener('orientationchange', this._onResize);
+      this._onResize = null;
+    }
+    if (this.contentEl && this.contentEl.style) this.contentEl.style.removeProperty('--guwu-inset-top');
     this._clearUndo();
     this._closeSortMenu();
     this._closeContextMenu();
@@ -122,6 +162,11 @@ class BelongingsView extends ItemView {
     if (this._ownsStore && this.store && typeof this.store.close === 'function') this.store.close();
     if (this.contentEl && this.contentEl.classList) this.contentEl.classList.remove('guwu-host');
     clear(this.contentEl);
+  }
+
+  _fitMobileInsets() {
+    const mobile = !!((Platform && Platform.isMobile) || (this.app && this.app.isMobile));
+    fitHostInsets(this.contentEl, mobile);
   }
 
   _settingsToState() {
@@ -1702,4 +1747,4 @@ class BelongingsView extends ItemView {
   }
 }
 
-module.exports = { BelongingsView, VIEW_TYPE };
+module.exports = { BelongingsView, VIEW_TYPE, fitHostInsets };
