@@ -1,17 +1,123 @@
-/* 归物本基础容器；完整皮肤与令牌在皮肤步骤补齐。 */
+/* 归物本基础：C 半粗野大字报的两套颜色令牌与容器。 */
 .guwu-root {
+  --guwu-paper: #fcfcfb;
+  --guwu-ink: #1a1a1a;
+  --guwu-muted: #8a867e;
+  --guwu-line: #e2ded5;
+  --guwu-accent: #d9482b;
+  --guwu-on-accent: #ffffff;
   box-sizing: border-box;
   min-height: 100%;
-  padding: 24px;
+  padding: 26px 28px 40px;
+  background: var(--guwu-paper);
+  color: var(--guwu-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
-.guwu-placeholder-title {
-  margin: 0 0 8px;
-  font-size: 28px;
+.guwu-root[data-theme="dark"] {
+  --guwu-paper: #1f1e1b;
+  --guwu-ink: #e6e1d8;
+  --guwu-muted: #8a857a;
+  --guwu-line: #38352e;
+  --guwu-accent: #ff6b45;
+  --guwu-on-accent: #1a1a1a;
+}
+
+.guwu-root *,
+.guwu-root *::before,
+.guwu-root *::after {
+  box-sizing: border-box;
+}
+
+.guwu-root [hidden] {
+  display: none !important;
+}
+
+.guwu-root button,
+.guwu-root input,
+.guwu-root select {
+  font: inherit;
+  color: inherit;
+}
+
+.guwu-root button:focus-visible,
+.guwu-root input:focus-visible,
+.guwu-root select:focus-visible {
+  outline: 2px solid var(--guwu-accent);
+  outline-offset: 2px;
+}
+
+/* 最小记一笔弹窗（第 4 步会被完整表单替换） */
+.guwu-quick-add {
+  --guwu-paper: #fcfcfb;
+  --guwu-ink: #1a1a1a;
+  --guwu-accent: #d9482b;
+  --guwu-on-accent: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: min(320px, 78vw);
+}
+
+body.theme-dark .guwu-quick-add {
+  --guwu-paper: #1f1e1b;
+  --guwu-ink: #e6e1d8;
+  --guwu-accent: #ff6b45;
+  --guwu-on-accent: #1a1a1a;
+}
+
+.guwu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.guwu-form-title {
+  margin: 0 0 4px;
+  font-size: 22px;
   font-weight: 800;
 }
 
-.guwu-placeholder-text {
-  margin: 0;
+.guwu-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.guwu-form-label {
   opacity: 0.72;
+}
+
+.guwu-input {
+  width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 0;
+  padding: 7px 9px;
+  background: transparent;
+  color: inherit;
+}
+
+.guwu-form-error {
+  margin: 0;
+  color: #d9482b;
+  font-size: 12.5px;
+}
+
+.guwu-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.guwu-btn-plain {
+  border: 1px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 14px;
+  cursor: pointer;
 }
