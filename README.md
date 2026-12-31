@@ -2,7 +2,7 @@
 
 把物品登记成一页可读的 Markdown：花了多少钱、陪了你多少天、现在还在不在。
 
-**独立 Obsidian 插件** · id `goods` · 当前版本 `0.1.6` · Obsidian ≥ `1.5.0` · 桌面端 / 移动端 · 数据文件 `记录/goods.md`
+**独立 Obsidian 插件** · id `goods` · 当前版本 `0.1.7` · Obsidian ≥ `1.5.0` · 桌面端 / 移动端 · 数据文件 `记录/goods.md`
 
 <p>
   <img src="assets/preview-desktop.png" alt="goods 桌面端主界面" width="760">
@@ -31,7 +31,7 @@
 
 ### 手动安装
 
-1. 从 [Releases](https://github.com/xianxian-sensen/obsidian-goods/releases) 下载最新版 `obsidian-goods-0.1.6.zip`（或分别下载 `main.js`、`manifest.json`、`styles.css`）。
+1. 从 [Releases](https://github.com/xianxian-sensen/obsidian-goods/releases) 下载最新版 `obsidian-goods-0.1.7.zip`（或分别下载 `main.js`、`manifest.json`、`styles.css`）。
 2. 解压到仓库里的 `.obsidian/plugins/goods/`，确保该目录下直接有 `main.js`、`manifest.json`、`styles.css` 三个文件。
 3. 打开 Obsidian → 设置 → 第三方插件 → 关闭安全模式 → 启用 **goods**。
 4. 命令面板（`Ctrl/Cmd + P`）执行 **`goods：打开归物本`**。
@@ -130,6 +130,11 @@ npm run check     # 版本号、构建产物与依赖检查
 ```
 
 ## 更新日志
+
+### 0.1.7 — 修复跨天局部刷新
+
+- 修复跨天后直接搜索或排序时，KPI 与移动端印章头仍停在旧一天口径的问题；日期或物品数据变化时会退回完整刷新。
+- 补充卡片与 KPI 节点复用、跨天刷新的回归测试。
 
 ### 0.1.6 — 性能优化
 

@@ -449,6 +449,44 @@ test('搜索与清除：命中过滤、清除按钮、无匹配空态', async ()
   }
 });
 
+test('性能优化：搜索/排序复用卡片和 KPI 节点，跨天后搜索仍刷新汇总', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const kpiNodes = [...root.querySelectorAll('.guwu-kpi')];
+    const k1 = cardById(root, 'b-k1');
+    const input = root.querySelector('.guwu-search-input');
+
+    input.value = '机械';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.deepEqual(cardIds(root), ['b-k1']);
+    assert.equal(cardById(root, 'b-k1'), k1);
+    assert.deepEqual([...root.querySelectorAll('.guwu-kpi')], kpiNodes);
+
+    root.querySelector('.guwu-search-clear').click();
+    assert.equal(root.querySelectorAll('.guwu-card').length, 4);
+    assert.equal(cardById(root, 'b-k1'), k1);
+
+    root.querySelector('.guwu-sort-btn[data-sort="price"]').click();
+    assert.deepEqual(cardIds(root), ['b-i1', 'b-s1', 'b-d1', 'b-k1']);
+    assert.equal(cardById(root, 'b-k1'), k1);
+    assert.equal(cardById(root, 'b-i1').querySelector('.guwu-card-num').textContent, 'NO.01 — 未分类');
+
+    // 跨天后发起列表局部搜索：日期变了不能复用旧汇总，KPI 必须刷新到新一天的口径
+    ctx.view._now = () => new Date(2027, 0, 1, 10, 0);
+    input.value = '键盘';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const sum = M.computeSummary(fixtureItems(), '2027-01-01');
+    const nums = [...root.querySelectorAll('.guwu-kpi-num')];
+    assert.equal(nums[0].textContent, String(sum.inStockCount));
+    assert.equal(nums[1].textContent, moneyParts(sum.inStockSum, '￥').text);
+    assert.equal(nums[2].textContent, moneyParts(sum.dailyCost, '￥', { daily: true }).text);
+  } finally {
+    await cleanup(ctx);
+  }
+});
+
 test('年份下拉与排序分段按钮：可用年份、切换排序顺序', async () => {
   const items = fixtureItems();
   const ctx = makeContext({ items });

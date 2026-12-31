@@ -267,6 +267,10 @@ class BelongingsView extends ItemView {
     this._kpiSig = '';
     this._toolsYearsKey = null;
     this._toolsSortKey = null;
+    this._lastItems = null;
+    this._lastSummary = null;
+    this._lastYears = null;
+    this._lastToday = '';
   }
 
   _bindEvents() {
@@ -482,7 +486,7 @@ class BelongingsView extends ItemView {
       this._lastYears = years;
       this._lastSummary = summary;
     }
-    return { items, today, years, summary, list };
+    return { items, today, years, summary, list, reuse };
   }
 
   render(options = {}) {
@@ -491,9 +495,11 @@ class BelongingsView extends ItemView {
     if (!r.root) return;
     const beforeRects = (!silent && flip) ? (oldRects || this._captureCardRects()) : null;
     const intro = !silent && !listOnly && !this._didIntro;
-    if (!listOnly) this.applyTheme();
+    this.applyTheme();
     const vm = this._viewModel({ listOnly });
-    if (!listOnly) {
+    // 列表局部渲染的前提是物品列表和日期都没变；跨天或数据变更时退回完整渲染，避免 KPI / 印章头停在旧值
+    const mustFull = !listOnly || !vm.reuse;
+    if (mustFull) {
       this._renderMobileHead(vm);
       this._renderHero(vm);
       this._renderKpis(vm, { animate: !silent });
