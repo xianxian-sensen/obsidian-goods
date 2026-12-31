@@ -244,6 +244,10 @@ test('createItem 默认值、ID、时间与校验', () => {
   assert.throws(() => M.createItem({ name: 'x', purchase_price: M.MAX_PRICE + 1 }), /原价/);
   assert.throws(() => M.createItem({ name: 'x', purchase_price: 1, purchase_date: '2027-01-01' }, { today: '2026-12-31' }), /不能晚于今天/);
   assert.throws(() => M.createItem({ name: 'x', purchase_price: 1, current_status: '已转卖', purchase_date: '2026-12-20', exit_date: '2026-12-01' }), /不能早于/);
+  assert.throws(() => M.createItem(
+    { name: 'x', purchase_price: 1, current_status: '已转卖', purchase_date: '2026-12-20', exit_date: '2027-01-01' },
+    { today: '2026-12-31' },
+  ), /不能晚于今天/);
 });
 
 test('createItem 直接建已转卖/已丢弃时带出离信息', () => {

@@ -196,6 +196,7 @@ function createItem(input = {}, options = {}) {
     exitDate = input.exit_date ? String(input.exit_date).trim() : today;
     if (!isValidDate(exitDate)) throw new Error('出离日期格式应为 YYYY-MM-DD');
     if (exitDate < purchaseDate) throw new Error('出离日期不能早于购入日期');
+    if (exitDate > today) throw new Error('出离日期不能晚于今天');
   }
 
   let soldPrice = null;

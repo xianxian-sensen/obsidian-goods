@@ -1551,7 +1551,7 @@ class BelongingsView extends ItemView {
     const descriptionInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '一句话描述（可选）', 'aria-label': '描述', autocomplete: 'off' });
     descriptionInput.value = initial.description;
 
-    const exitDateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '出离日期' });
+    const exitDateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '出离日期', max: today });
     exitDateInput.value = initial.exit_date;
     const soldInput = h('input', {
       type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '留空不记售价', 'aria-label': '转卖售价',
@@ -1835,6 +1835,8 @@ class BelongingsView extends ItemView {
         if (!M.isValidDate(values.exit_date)) errors.exit_date = '请选择有效日期';
         else if (M.isValidDate(values.purchase_date) && values.exit_date < values.purchase_date) {
           errors.exit_date = '出离日期不能早于购入日期';
+        } else if (values.exit_date > today) {
+          errors.exit_date = '出离日期不能晚于今天';
         }
       }
       if (values.current_status === '已转卖' && values.sold_price !== '') {

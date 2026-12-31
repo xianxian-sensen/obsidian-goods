@@ -601,6 +601,11 @@ test('记一笔表单：字段校验只标该字段、切已转卖展开出离�
     await submitForm(form);
     assert.equal(panel.querySelector('[data-field="exit_date"] .guwu-field-error').textContent, '出离日期不能早于购入日期');
 
+    panel.querySelector('input[aria-label="出离日期"]').value = '2027-01-01';
+    await submitForm(form);
+    assert.equal(panel.querySelector('[data-field="exit_date"] .guwu-field-error').textContent, '出离日期不能晚于今天');
+    assert.equal(panel.querySelector('input[aria-label="出离日期"]').max, '2026-12-31');
+
     panel.querySelector('input[aria-label="出离日期"]').value = '2026-10-01';
     panel.querySelector('input[aria-label="转卖售价"]').value = '800';
     await submitForm(form);

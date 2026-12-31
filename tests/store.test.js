@@ -116,10 +116,11 @@ class FakeVault {
     const current = this.files.get(file.path);
     if (!current) throw new Error('文件不存在：' + file.path);
     if (this.files.has(newPath)) throw new Error('目标文件已存在：' + newPath);
-    this.files.delete(file.path);
+    const oldPath = file.path;
+    this.files.delete(oldPath);
     current.path = newPath;
     this.files.set(newPath, current);
-    this._emit('rename', current);
+    this._emit('rename', current, oldPath);
   }
 
   externalWrite(path, content) {
@@ -142,8 +143,8 @@ class FakeVault {
     if (this.listeners.has(name)) this.listeners.get(name).delete(fn);
   }
 
-  _emit(name, file) {
-    for (const fn of [...(this.listeners.get(name) || [])]) fn(file);
+  _emit(name, file, ...rest) {
+    for (const fn of [...(this.listeners.get(name) || [])]) fn(file, ...rest);
   }
 }
 
@@ -573,6 +574,49 @@ test('BelongingsStore：watch 外部改动自动重载并回调，自己写入�
   vault.externalWrite(DATA_PATH, fileWith(keyboard()));
   await tick();
   assert.equal(calls.length, 1);
+});
+
+test('BelongingsStore：watch 处理外部创建、删除与重命名', async () => {
+  const vault = new FakeVault();
+  await vault.createFolder('记录');
+  const store = new BelongingsStore({ vault });
+  await store.load();
+
+  const calls = [];
+  const unwatch = store.watch((snapshot, err) => calls.push({ snapshot, err }));
+
+  await vault.create(DATA_PATH, fileWith(keyboard()));
+  await tick();
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].snapshot.items.length, 1);
+
+  // 外部把文件移走：内存同步为空，不能继续显示旧数据
+  await vault.rename(vault.files.get(DATA_PATH), '记录/别处.md');
+  await tick();
+  await tick();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].snapshot.items.length, 0);
+
+  // 外部把文件改回 goods.md：重新读回内容
+  await vault.rename(vault.files.get('记录/别处.md'), DATA_PATH);
+  await tick();
+  await tick();
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].snapshot.items.length, 1);
+
+  // 外部删除：同样清空
+  await vault.delete(vault.files.get(DATA_PATH));
+  await tick();
+  await tick();
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].snapshot.items.length, 0);
+
+  unwatch();
+  await vault.create(DATA_PATH, fileWith(keyboard()));
+  await tick();
+  await tick();
+  assert.equal(calls.length, 4);
 });
 
 test('BelongingsStore：watch 遇到外部坏文件时回调错误，旧内存数据保留', async () => {

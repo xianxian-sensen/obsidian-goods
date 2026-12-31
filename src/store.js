@@ -449,6 +449,8 @@ function patchRemove(content, id) {
   return before + after;
 }
 
+const WATCH_EVENTS = Object.freeze(['modify', 'create', 'delete', 'rename']);
+
 function cloneItem(item) {
   return { ...item };
 }
@@ -483,6 +485,7 @@ class BelongingsStore {
     this._pendingContent = null;
     this._watchHandler = null;
     this._onChange = null;
+    this._migrating = false;
   }
 
   snapshot() {
@@ -524,22 +527,27 @@ class BelongingsStore {
     if (this.vault.getAbstractFileByPath(this.path)) return;
     const legacy = this.vault.getAbstractFileByPath(LEGACY_DATA_PATH);
     if (!legacy || legacy.isFolder) return;
-    await this._ensureFolder();
-    if (typeof this.vault.rename === 'function') {
-      try {
-        await this.vault.rename(legacy, this.path);
-        return;
-      } catch (_) {
-        // 宿主不支持改名时退回“复制内容再删旧文件”
-      }
-    }
+    this._migrating = true;
     try {
-      const content = await this.vault.read(legacy);
-      if (!this.vault.getAbstractFileByPath(this.path)) await this.vault.create(this.path, content);
-      const oldFile = this.vault.getAbstractFileByPath(LEGACY_DATA_PATH);
-      if (oldFile && !oldFile.isFolder && typeof this.vault.delete === 'function') await this.vault.delete(oldFile);
-    } catch (_) {
-      // 迁移失败不覆盖任何内容，留待下次打开再试
+      await this._ensureFolder();
+      if (typeof this.vault.rename === 'function') {
+        try {
+          await this.vault.rename(legacy, this.path);
+          return;
+        } catch (_) {
+          // 宿主不支持改名时退回“复制内容再删旧文件”
+        }
+      }
+      try {
+        const content = await this.vault.read(legacy);
+        if (!this.vault.getAbstractFileByPath(this.path)) await this.vault.create(this.path, content);
+        const oldFile = this.vault.getAbstractFileByPath(LEGACY_DATA_PATH);
+        if (oldFile && !oldFile.isFolder && typeof this.vault.delete === 'function') await this.vault.delete(oldFile);
+      } catch (_) {
+        // 迁移失败不覆盖任何内容，留待下次打开再试
+      }
+    } finally {
+      this._migrating = false;
     }
   }
 
@@ -711,10 +719,19 @@ class BelongingsStore {
   }
 
   async _handleModify() {
-    if (this.closed) return;
+    if (this.closed || this._migrating) return;
     let content;
     const file = this.vault.getAbstractFileByPath(this.path);
-    if (!file) return;
+    if (!file) {
+      // 文件被外部删除或移走：界面同步为空，不在内存里保留已经不存在的数据
+      if (this.content === '' && this.items.length === 0) return;
+      this.content = '';
+      this.items = [];
+      this.blocks = [];
+      this.loaded = true;
+      if (this._onChange) this._onChange(this.snapshot(), null);
+      return;
+    }
     try {
       content = await this.vault.read(file);
     } catch (_) {
@@ -737,17 +754,18 @@ class BelongingsStore {
   watch(onChange) {
     this.unwatch();
     this._onChange = typeof onChange === 'function' ? onChange : null;
-    this._watchHandler = (file) => {
-      if (this.closed || !file || file.path !== this.path) return;
+    this._watchHandler = (file, oldPath) => {
+      if (this.closed || this._migrating || !file) return;
+      if (file.path !== this.path && oldPath !== this.path) return;
       this._handleModify().catch(() => {});
     };
-    this.vault.on('modify', this._watchHandler);
+    for (const evt of WATCH_EVENTS) this.vault.on(evt, this._watchHandler);
     return () => this.unwatch();
   }
 
   unwatch() {
     if (this._watchHandler) {
-      this.vault.off('modify', this._watchHandler);
+      for (const evt of WATCH_EVENTS) this.vault.off(evt, this._watchHandler);
       this._watchHandler = null;
     }
     this._onChange = null;
