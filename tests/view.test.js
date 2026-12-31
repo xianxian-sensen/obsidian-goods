@@ -296,7 +296,7 @@ test('空库：渲染 hero / KPI / chips / 工具行 / 空态，首次打开不�
     assert.equal(root.getAttribute('data-theme'), 'light');
     assert.equal(root.getAttribute('data-guwu-skin'), 'C');
     assert.equal(ctx.view.contentEl.querySelector('.guwu-hero-title').textContent, '全部');
-    assert.equal(ctx.view.contentEl.querySelector('.guwu-slogan').textContent, '归物本 — NOTHING MORE, NOTHING LESS');
+    assert.equal(ctx.view.contentEl.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
     assert.deepEqual(kpiValues(ctx.view.contentEl), ['0件', '¥0', '¥0.00', '0件 · ¥0']);
 
     const chips = [...ctx.view.contentEl.querySelectorAll('.guwu-chip')];
@@ -309,8 +309,8 @@ test('空库：渲染 hero / KPI / chips / 工具行 / 空态，首次打开不�
     assert.equal(ctx.view.contentEl.querySelectorAll('.guwu-sort-btn').length, 3);
     assert.equal(ctx.view.contentEl.querySelector('.guwu-btn-add').textContent, '＋ 记一笔');
 
-    assert.equal(ctx.view.contentEl.querySelector('.guwu-empty-title').textContent, '这里还没有物品');
-    assert.equal(ctx.view.contentEl.querySelector('.guwu-empty-text').textContent, '点「记一笔」登记第一个物品');
+    assert.equal(ctx.view.contentEl.querySelector('.guwu-empty-title').textContent, '还没有物品');
+    assert.equal(ctx.view.contentEl.querySelector('.guwu-empty-text'), null);
     assert.equal(ctx.view.contentEl.querySelectorAll('.guwu-card').length, 0);
     assert.equal(ctx.vault.files.size, 0);
     assert.equal(ctx.vault.folders.size, 0);
@@ -358,12 +358,12 @@ test('有数据：KPI、chips 计数、卡片编号/图标/价格/日均/离场�
     const soldCard = cardById(root, 'b-s1');
     assert.equal(soldCard.classList.contains('off'), true);
     assert.ok(soldCard.querySelector('.guwu-card-meta-left').textContent.includes('陪伴 '));
-    assert.ok(soldCard.querySelector('.guwu-card-meta-left').textContent.includes('→ 2025-11-20'));
+    assert.ok(soldCard.querySelector('.guwu-card-meta-left').textContent.includes('至 2025-11-20'));
     assert.equal(soldCard.querySelector('.guwu-card-meta-right').textContent, '售出 ¥1,500');
 
     const droppedCard = cardById(root, 'b-d1');
     assert.equal(droppedCard.classList.contains('off'), true);
-    assert.equal(droppedCard.querySelector('.guwu-card-meta-right').textContent, '已丢弃');
+    assert.equal(droppedCard.querySelector('.guwu-card-meta-right').textContent, '');
   } finally {
     await cleanup(ctx);
   }
@@ -377,7 +377,7 @@ test('筛选 chips：点击切换，再点已选中回到全部', async () => {
 
     root.querySelector('.guwu-chip[data-filter="已转卖"]').click();
     assert.equal(root.querySelector('.guwu-hero-title').textContent, '已转卖');
-    assert.equal(root.querySelector('.guwu-slogan').textContent, '归物本 — 1 件在列 · FILTERED VIEW');
+    assert.equal(root.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
     assert.deepEqual(cardIds(root), ['b-s1']);
     assert.equal(root.querySelector('.guwu-chip.on').getAttribute('data-filter'), '已转卖');
 
@@ -406,7 +406,7 @@ test('KPI 点击：资产 / 已离场筛选，日均成本不可点，再点返�
 
     root.querySelector('.guwu-kpi[data-kpi-filter="已离场"]').click();
     assert.equal(root.querySelector('.guwu-hero-title').textContent, '已离场');
-    assert.equal(root.querySelector('.guwu-slogan').textContent, '归物本 — 2 件在列 · FILTERED VIEW');
+    assert.equal(root.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
     assert.deepEqual(cardIds(root).sort(), ['b-d1', 'b-s1']);
     assert.equal(root.querySelector('.guwu-chip.on'), null);
 
@@ -429,19 +429,19 @@ test('搜索与清除：命中过滤、清除按钮、无匹配空态', async ()
     input.value = '键盘';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.deepEqual(cardIds(root), ['b-k1']);
-    assert.equal(root.querySelector('.guwu-slogan').textContent, '归物本 — 1 件在列 · FILTERED VIEW');
+    assert.equal(root.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
     assert.equal(clearBtn.hidden, false);
 
     clearBtn.click();
     assert.equal(input.value, '');
     assert.equal(cardIds(root).length, 4);
     assert.equal(clearBtn.hidden, true);
-    assert.equal(root.querySelector('.guwu-slogan').textContent, '归物本 — NOTHING MORE, NOTHING LESS');
+    assert.equal(root.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
 
     input.value = '不存在的东西';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(root.querySelector('.guwu-empty-title').textContent, '没有符合条件的物品');
-    assert.equal(root.querySelector('.guwu-empty-text').textContent, '换个筛选条件，或清除搜索');
+    assert.equal(root.querySelector('.guwu-empty-text').textContent, '清除搜索或换个筛选条件');
     assert.equal(cardIds(root).length, 0);
     assert.equal(root.querySelector('.guwu-grid').classList.contains('is-empty'), true);
   } finally {
@@ -499,7 +499,7 @@ test('年份下拉与排序分段按钮：可用年份、切换排序顺序', as
     select.value = '2025';
     select.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.deepEqual(cardIds(root), ['b-d1']);
-    assert.equal(root.querySelector('.guwu-slogan').textContent, '归物本 — 1 件在列 · FILTERED VIEW');
+    assert.equal(root.querySelector('.guwu-slogan').textContent, 'goods — NOTHING MORE, NOTHING LESS');
 
     select.value = '全部年份';
     select.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -563,7 +563,7 @@ test('完整记一笔：分类默认留空、默认状态、提交落盘并刷�
     assert.equal(root.querySelectorAll('.guwu-card').length, 1);
     assert.equal(root.querySelector('.guwu-card-name').textContent, '机械键盘');
     assert.equal(document.querySelector('.guwu-form-panel'), null);
-    assert.deepEqual(notices, ['已记一笔']);
+    assert.deepEqual(notices, []);
   } finally {
     await cleanup(ctx);
   }
@@ -582,7 +582,7 @@ test('记一笔表单：字段校验只标该字段、切已转卖展开出离�
     await submitForm(form);
     assert.equal(panel.querySelector('.guwu-form-row[data-field="name"]').classList.contains('has-error'), true);
     assert.equal(panel.querySelector('.guwu-form-row[data-field="purchase_price"]').classList.contains('has-error'), true);
-    assert.equal(panel.querySelector('.guwu-form-row[data-field="name"] .guwu-field-error').textContent, '名称不能为空');
+    assert.equal(panel.querySelector('.guwu-form-row[data-field="name"] .guwu-field-error').textContent, '请填写名称');
     assert.equal(panel.querySelector('.guwu-form-error').hidden, true);
     assert.equal(document.querySelectorAll('.guwu-form-panel').length, 1);
 
@@ -619,7 +619,7 @@ test('记一笔表单：字段校验只标该字段、切已转卖展开出离�
     assert.equal(root.querySelector('.guwu-hero-title').textContent, '全部');
     assert.equal(root.querySelectorAll('.guwu-card').length, 5);
     assert.equal(document.querySelector('.guwu-form-panel'), null);
-    assert.deepEqual(notices, ['已记一笔']);
+    assert.deepEqual(notices, []);
   } finally {
     await cleanup(ctx);
   }
@@ -677,7 +677,7 @@ test('详情弹窗：字段全览、日均在库/离场口径、点卡打开与�
     cardById(root, 'b-s1').click();
     panel = root.querySelector('.guwu-detail-panel');
     assert.ok(panel.textContent.includes('¥2,099'));
-    assert.ok(panel.textContent.includes('（已封口）'));
+    assert.ok(panel.textContent.includes('（不再变化）'));
     assert.ok(panel.textContent.includes('2025-11-20'));
     assert.ok(panel.textContent.includes('¥1,500'));
   } finally {
@@ -1207,7 +1207,7 @@ test('图标选择：不手写图标名，可搜索点选、自动兜底并随�
     const catInput = panel.querySelector('input[aria-label="分类"]');
 
     assert.equal(trigger.dataset.icon, '');
-    assert.equal(trigger.querySelector('.guwu-icon-select-text').textContent, '自动（按分类首字）');
+    assert.equal(trigger.querySelector('.guwu-icon-select-text').textContent, '默认图标');
     catInput.value = '数码';
     catInput.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(trigger.querySelector('.guwu-icon-select-preview').textContent, '数');
@@ -1280,4 +1280,25 @@ test('图标库扩充：包含手环、平板等常用物品，名称无重复�
   assert.ok(searchIcons('平板电脑').some((i) => i.name === 'tablet'));
   assert.ok(searchIcons('洗衣机').some((i) => i.name === 'washing-machine'));
   assert.ok(searchIcons('吉他').some((i) => i.name === 'guitar'));
+});
+
+test('无结果空态：只筛选时不提清除搜索，有搜索词时提示清除搜索', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    root.querySelector('.guwu-chip[data-filter="已转卖"]').click();
+    const select = root.querySelector('.guwu-select');
+    select.value = '2024';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(root.querySelectorAll('.guwu-card').length, 0);
+    assert.equal(root.querySelector('.guwu-empty-text').textContent, '换个筛选条件');
+
+    const input = root.querySelector('.guwu-search-input');
+    input.value = '键盘';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(root.querySelector('.guwu-empty-text').textContent, '清除搜索或换个筛选条件');
+  } finally {
+    await cleanup(ctx);
+  }
 });

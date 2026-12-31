@@ -1,8 +1,8 @@
 {
   "name": "obsidian-goods",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
-  "description": "goods：独立 Obsidian 插件，归物本先行版。",
+  "description": "goods：独立 Obsidian 插件，自用物品台账。",
   "scripts": {
     "build": "node scripts/build.js",
     "check": "node scripts/check.js",

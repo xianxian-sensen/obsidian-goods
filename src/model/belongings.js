@@ -176,7 +176,7 @@ function createItem(input = {}, options = {}) {
   const nowText = formatDateTime(now);
 
   const name = typeof input.name === 'string' ? input.name.trim() : '';
-  if (!name) throw new Error('名称不能为空');
+  if (!name) throw new Error('请填写名称');
 
   const price = toFiniteNumber(input.purchase_price, NaN);
   if (!Number.isFinite(price) || price < 0 || price > MAX_PRICE) {

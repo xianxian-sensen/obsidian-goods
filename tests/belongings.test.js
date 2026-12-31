@@ -239,7 +239,7 @@ test('createItem 默认值、ID、时间与校验', () => {
   assert.equal(created.sold_price, null);
   assert.match(created.id, /^b-[0-9a-z]+$/);
 
-  assert.throws(() => M.createItem({ name: '   ', purchase_price: 1 }), /名称不能为空/);
+  assert.throws(() => M.createItem({ name: '   ', purchase_price: 1 }), /请填写名称/);
   assert.throws(() => M.createItem({ name: 'x', purchase_price: -1 }), /原价/);
   assert.throws(() => M.createItem({ name: 'x', purchase_price: M.MAX_PRICE + 1 }), /原价/);
   assert.throws(() => M.createItem({ name: 'x', purchase_price: 1, purchase_date: '2027-01-01' }, { today: '2026-12-31' }), /不能晚于今天/);

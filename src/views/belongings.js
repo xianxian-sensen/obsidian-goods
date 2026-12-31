@@ -109,7 +109,7 @@ class BelongingsView extends ItemView {
   }
 
   getDisplayText() {
-    return '归物本';
+    return 'goods';
   }
 
   getIcon() {
@@ -196,7 +196,7 @@ class BelongingsView extends ItemView {
     const slogan = h('p', { class: 'guwu-slogan' });
     const kpis = h('div', { class: 'guwu-kpis' });
     const hero = h('header', { class: 'guwu-hero' },
-      h('div', { class: 'guwu-eyebrow', text: '归物本 · BELONGINGS' }),
+      h('div', { class: 'guwu-eyebrow', text: 'goods · BELONGINGS' }),
       heroTitle,
       slogan,
       kpis,
@@ -653,14 +653,7 @@ class BelongingsView extends ItemView {
   _renderHero(vm) {
     const { heroTitle, slogan } = this._refs;
     heroTitle.textContent = this.state.filter;
-    const isFiltered = this.state.filter !== '全部'
-      || this.state.query.trim() !== ''
-      || this.state.year !== '全部年份';
-    if (!isFiltered) {
-      slogan.textContent = '归物本 — NOTHING MORE, NOTHING LESS';
-    } else {
-      slogan.textContent = `归物本 — ${vm.list.length} 件在列 · FILTERED VIEW`;
-    }
+    slogan.textContent = 'goods — NOTHING MORE, NOTHING LESS';
   }
 
   _renderKpis(vm, { animate = true } = {}) {
@@ -857,7 +850,7 @@ class BelongingsView extends ItemView {
     clear(box);
     const isParse = err.code === 'GUWU_PARSE';
     const message = err && err.message ? err.message : String(err);
-    box.appendChild(h('strong', { class: 'guwu-error-title', text: isParse ? '归物文件解析失败' : '归物文件读取失败' }));
+    box.appendChild(h('strong', { class: 'guwu-error-title', text: isParse ? '记录文件格式有误' : '记录文件读取失败' }));
     box.appendChild(h('p', { class: 'guwu-error-text', text: message }));
     if (isParse) {
       box.appendChild(h('p', { class: 'guwu-error-text', text: '未写入任何内容，请手动修正后再重新加载。' }));
@@ -878,12 +871,13 @@ class BelongingsView extends ItemView {
 
     if (vm.items.length === 0) {
       grid.classList.add('is-empty');
-      this._replaceGridChildren(grid, this._emptyState('这里还没有物品', '点「记一笔」登记第一个物品'));
+      this._replaceGridChildren(grid, this._emptyState('还没有物品'));
       return;
     }
     if (vm.list.length === 0) {
       grid.classList.add('is-empty');
-      this._replaceGridChildren(grid, this._emptyState('没有符合条件的物品', '换个筛选条件，或清除搜索'));
+      const emptyHint = this.state.query.trim() !== '' ? '清除搜索或换个筛选条件' : '换个筛选条件';
+      this._replaceGridChildren(grid, this._emptyState('没有符合条件的物品', emptyHint));
       return;
     }
 
@@ -942,10 +936,11 @@ class BelongingsView extends ItemView {
   }
 
   _emptyState(title, text) {
-    return h('div', { class: 'guwu-empty' },
+    const box = h('div', { class: 'guwu-empty' },
       h('div', { class: 'guwu-empty-title', text: title }),
-      h('p', { class: 'guwu-empty-text', text: text }),
     );
+    if (text) box.appendChild(h('p', { class: 'guwu-empty-text', text: text }));
+    return box;
   }
 
   _moneyNode(value, options = {}) {
@@ -1072,7 +1067,7 @@ class BelongingsView extends ItemView {
         }));
         s.metaLeft.appendChild(h('span', {
           class: 'guwu-meta-exit',
-          text: `→ ${item.exit_date || '—'}`,
+          text: `至 ${item.exit_date || '—'}`,
         }));
         if (item.current_status === '已转卖' && item.sold_price !== null) {
           s.metaRight.appendChild(document.createTextNode('售出 '));
@@ -1081,8 +1076,6 @@ class BelongingsView extends ItemView {
           s.metaRight.appendChild(acc);
         } else if (item.current_status === '已转卖') {
           s.metaRight.textContent = '未记售价';
-        } else {
-          s.metaRight.textContent = '已丢弃';
         }
       }
       s.metaKey = metaKey;
@@ -1130,7 +1123,7 @@ class BelongingsView extends ItemView {
       try {
         await act();
       } catch (err) {
-        showNotice('撤销失败：' + (err && err.message ? err.message : String(err)));
+        showNotice('没撤销成功：' + (err && err.message ? err.message : String(err)));
         try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
       }
     });
@@ -1154,7 +1147,7 @@ class BelongingsView extends ItemView {
       class: 'guwu-modal-panel ' + panelClass,
       role: 'dialog',
       'aria-modal': 'true',
-      'aria-label': ariaLabel || '归物弹窗',
+      'aria-label': ariaLabel || 'goods 弹窗',
     });
     overlay.appendChild(panel);
     const root = this._refs.root;
@@ -1281,7 +1274,7 @@ class BelongingsView extends ItemView {
         }
       });
     } catch (err) {
-      showNotice('保存失败：' + (err && err.message ? err.message : String(err)));
+      showNotice('没保存成功：' + (err && err.message ? err.message : String(err)));
       try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
     }
   }
@@ -1309,7 +1302,7 @@ class BelongingsView extends ItemView {
         this._bumpCard(item.id);
       });
     } catch (err) {
-      showNotice('删除失败：' + (err && err.message ? err.message : String(err)));
+      showNotice('没删除成功：' + (err && err.message ? err.message : String(err)));
       try { await this._syncAfterWrite(); } catch (_) { /* ignore */ }
     }
   }
@@ -1368,7 +1361,7 @@ class BelongingsView extends ItemView {
     const dailyNode = document.createDocumentFragment();
     const dailyMoney = h('span', { class: 'guwu-detail-daily', text: moneyText(daily, unit, { daily: true }) });
     dailyNode.appendChild(dailyMoney);
-    dailyNode.appendChild(document.createTextNode(inStock ? '/天 · 越用越便宜' : '（已封口）'));
+    dailyNode.appendChild(document.createTextNode(inStock ? '/天 · 越用越便宜' : '（不再变化）'));
     fields.appendChild(this._field('日均成本', dailyNode));
 
     fields.appendChild(this._field('分类', M.categoryLabel(item)));
@@ -1379,7 +1372,8 @@ class BelongingsView extends ItemView {
       iconValue.appendChild(iconGlyph);
       iconValue.appendChild(h('span', { class: 'guwu-detail-icon-label', text: getIconLabel(item.icon) }));
     } else {
-      iconValue.appendChild(document.createTextNode('自动（按分类首字）'));
+      const rawCategory = item.category && item.category.trim ? item.category.trim() : '';
+      iconValue.appendChild(document.createTextNode(rawCategory ? '自动（分类首字）' : '默认图标'));
     }
     fields.appendChild(this._field('图标', iconValue));
     fields.appendChild(this._field('描述', item.description || '—'));
@@ -1475,7 +1469,7 @@ class BelongingsView extends ItemView {
     });
 
     confirm.panel.appendChild(h('h3', { class: 'guwu-modal-title', text: '放弃修改？' }));
-    confirm.panel.appendChild(h('p', { class: 'guwu-confirm-text', text: '表单里有还没保存的改动。' }));
+    confirm.panel.appendChild(h('p', { class: 'guwu-confirm-text', text: '放弃后，还没保存的内容会丢失。' }));
     confirm.panel.appendChild(h('div', { class: 'guwu-form-actions' }, cancelBtn, discardBtn));
   }
 
@@ -1516,7 +1510,7 @@ class BelongingsView extends ItemView {
     const closeBtn = h('button', { type: 'button', class: 'guwu-modal-close', 'aria-label': '关闭表单', text: '×' });
     const title = h('h2', { class: 'guwu-modal-title', text: isEdit ? '编辑物品' : '记一笔' });
 
-    const nameInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '物品名称', 'aria-label': '名称', autocomplete: 'off' });
+    const nameInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '例如：小米手环 10', 'aria-label': '名称', autocomplete: 'off' });
     nameInput.value = initial.name;
     const priceInput = h('input', { type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '0', 'aria-label': '原价' });
     priceInput.value = initial.purchase_price;
@@ -1543,12 +1537,12 @@ class BelongingsView extends ItemView {
     const iconSearch = h('input', {
       type: 'search', class: 'guwu-input guwu-icon-search', placeholder: '搜图标：手环、平板、衣服…', 'aria-label': '搜索图标', autocomplete: 'off',
     });
-    const iconAutoBtn = h('button', { type: 'button', class: 'guwu-icon-auto', text: '自动：使用分类首字' });
+    const iconAutoBtn = h('button', { type: 'button', class: 'guwu-icon-auto', text: '自动选图标' });
     const iconGrid = h('div', { class: 'guwu-icon-grid', role: 'listbox', 'aria-label': '选择图标' });
     const iconPicker = h('div', { class: 'guwu-icon-picker', hidden: true }, iconSearch, iconAutoBtn, iconGrid);
     const iconControl = h('div', { class: 'guwu-icon-field' }, iconSelectBtn, iconPicker);
     let iconPickerOpen = false;
-    const descriptionInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '一句话描述（可选）', 'aria-label': '描述', autocomplete: 'off' });
+    const descriptionInput = h('input', { type: 'text', class: 'guwu-input', placeholder: '例如：生日礼物，带保护壳', 'aria-label': '描述', autocomplete: 'off' });
     descriptionInput.value = initial.description;
 
     const exitDateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '出离日期', max: today });
@@ -1632,7 +1626,7 @@ class BelongingsView extends ItemView {
         const raw = categoryInput.value.trim();
         if (raw) iconPreview.textContent = Array.from(raw)[0] || '';
         else safeSetIcon(iconPreview, 'package');
-        iconSelectText.textContent = '自动（按分类首字）';
+        iconSelectText.textContent = raw ? '自动（分类首字）' : '默认图标';
       }
       iconSelectBtn.setAttribute('aria-label', `选择图标，当前：${iconSelectText.textContent}`);
     };
@@ -1820,7 +1814,7 @@ class BelongingsView extends ItemView {
       const values = readValues();
       const errors = {};
 
-      if (!values.name) errors.name = '名称不能为空';
+      if (!values.name) errors.name = '请填写名称';
       if (values.purchase_price === '') {
         errors.purchase_price = '请填写原价';
       } else {
@@ -1829,10 +1823,10 @@ class BelongingsView extends ItemView {
           errors.purchase_price = '请输入 0 到 1 万亿之间的数字';
         }
       }
-      if (!M.isValidDate(values.purchase_date)) errors.purchase_date = '请选择有效日期';
+      if (!M.isValidDate(values.purchase_date)) errors.purchase_date = '请选择日期';
       else if (values.purchase_date > today) errors.purchase_date = '购入日期不能晚于今天';
       if (M.isExited(values.current_status)) {
-        if (!M.isValidDate(values.exit_date)) errors.exit_date = '请选择有效日期';
+        if (!M.isValidDate(values.exit_date)) errors.exit_date = '请选择日期';
         else if (M.isValidDate(values.purchase_date) && values.exit_date < values.purchase_date) {
           errors.exit_date = '出离日期不能早于购入日期';
         } else if (values.exit_date > today) {
@@ -1902,10 +1896,9 @@ class BelongingsView extends ItemView {
         if (statusChange) this._playStatusMotion(statusChange[0], statusChange[1], statusChange[2]);
         if (!isEdit) this._bumpCard(saved.id);
         if (typeof onSaved === 'function') onSaved(saved);
-        if (!isEdit) showNotice('已记一笔');
       } catch (err) {
         submitBtn.disabled = false;
-        formError.textContent = err && err.message ? err.message : '保存失败';
+        formError.textContent = err && err.message ? err.message : '没保存成功，请检查后重试';
         formError.hidden = false;
       }
     });

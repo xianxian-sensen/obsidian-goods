@@ -31,7 +31,7 @@ class BelongingsParseError extends Error {
   constructor(errors) {
     const list = Array.isArray(errors) ? errors : [];
     const first = list[0];
-    super(first ? `归物文件第 ${first.line} 行：${first.message}` : '归物文件解析失败');
+    super(first ? `记录文件第 ${first.line} 行：${first.message}` : '记录文件格式有误');
     this.name = 'BelongingsParseError';
     this.code = 'GUWU_PARSE';
     this.line = first ? first.line : null;

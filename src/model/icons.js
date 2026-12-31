@@ -1,9 +1,9 @@
 'use strict';
 
-// 归物本图标库：只给中文标签和稳定的 lucide 图标名，用户通过点选或搜索使用，不需要手写图标名。
+// goods图标库：只给中文标签和稳定的 lucide 图标名，用户通过点选或搜索使用，不需要手写图标名。
 const ICONS = Object.freeze([
   // 基础 / 收纳
-  { name: 'package', label: '默认', keywords: '其他 杂项 包裹 默认' },
+  { name: 'package', label: '默认图标', keywords: '其他 杂项 包裹 默认 默认图标' },
   { name: 'archive', label: '收纳', keywords: '收纳 归档 盒子 整理' },
   { name: 'box', label: '盒子', keywords: '杂物 收纳' },
 

@@ -73,13 +73,12 @@ class GuwuSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl('h2', { text: '归物设置' });
+    containerEl.createEl('h2', { text: 'goods 设置' });
 
     new Setting(containerEl).setName('外观').setHeading();
 
     new Setting(containerEl)
       .setName('皮肤')
-      .setDesc('当前只有 C 半粗野大字报，其他皮肤保留扩展位。')
       .addDropdown((d) => d
         .addOption('C', 'C 半粗野')
         .setValue('C')
@@ -105,7 +104,6 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('默认状态筛选')
-      .setDesc('打开归物本时默认选中的筛选。')
       .addDropdown((d) => {
         for (const f of SETTINGS_FILTERS) d.addOption(f, f);
         d.setValue(this.plugin.settings.defaultFilter)
@@ -117,7 +115,6 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('默认排序')
-      .setDesc('打开归物本时默认使用的排序。')
       .addDropdown((d) => d
         .addOption('recent', '最近购入')
         .addOption('price', '投入最高')
@@ -130,7 +127,7 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('金额单位')
-      .setDesc('贯通 KPI、卡片、详情和记一笔表单。')
+      .setDesc('所有金额显示的单位。')
       .addDropdown((d) => {
         for (const u of AMOUNT_UNITS) d.addOption(u, u);
         d.setValue(this.plugin.settings.amountUnit)
@@ -144,7 +141,7 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('新增物品默认状态')
-      .setDesc('已离场的两个状态不作为新记默认状态。')
+      .setDesc('记一笔时默认选中的状态。')
       .addDropdown((d) => d
         .addOption('使用中', '使用中')
         .addOption('闲置', '闲置')
