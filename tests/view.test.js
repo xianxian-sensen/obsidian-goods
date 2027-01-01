@@ -1341,3 +1341,27 @@ test('浅色主题令牌：muted 与 accent 达到普通文字对比度要求', 
   assert.match(css, /--guwu-muted:\s*#6f6b63/);
   assert.match(css, /--guwu-accent:\s*#bf3a1f/);
 });
+
+test('长价格与长分类：分类序号行有完整 title，价格与减少动态效果样式写法正确', async () => {
+  const longItem = {
+    ...fixtureItems()[0],
+    id: 'b-long',
+    name: '超长数字测试',
+    category: 'Home & Living Room Accessories Extra',
+    purchase_price: 289999999999,
+  };
+  const ctx = makeContext({ items: [longItem] });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const num = root.querySelector('.guwu-card-num');
+    assert.equal(num.getAttribute('title'), 'Home & Living Room Accessories Extra');
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
+    assert.match(css, /\.guwu-card-price\{[^}]*overflow-wrap:\s*anywhere/);
+    assert.match(css, /\.guwu-card-price[\s\S]*?\.guwu-money-value\{[^}]*overflow-wrap:\s*anywhere/);
+    assert.doesNotMatch(css, /\.guwu-root\s+@media/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{\s*\.guwu-root,/);
+  } finally {
+    await cleanup(ctx);
+  }
+});

@@ -358,6 +358,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 190px;
   padding: 12px 14px 14px;
   border: 2px solid var(--guwu-ink);
@@ -425,6 +426,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .guwu-root .guwu-card-num,
@@ -436,10 +438,16 @@
 }
 
 .guwu-root .guwu-card-num{
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .guwu-root .guwu-st{
+  flex: none;
   white-space: nowrap;
 }
 
@@ -475,12 +483,20 @@
 .guwu-root .guwu-card-price{
   display: flex;
   align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
   margin-top: 4px;
-  font-size: 28px;
+  font-size: clamp(18px, 2.2vw, 28px);
   font-weight: 900;
   line-height: 1.1;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.guwu-root .guwu-card-price .guwu-money-value{
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .guwu-root .guwu-money-prefix{
@@ -1546,7 +1562,7 @@
 }
 
 /* 系统开启“减少动态效果”时全部直达终态，不做过渡 */
-.guwu-root @media (prefers-reduced-motion: reduce){
+@media (prefers-reduced-motion: reduce){
   .guwu-root,
   .guwu-root *,
   .guwu-root *::before,

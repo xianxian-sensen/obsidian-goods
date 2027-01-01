@@ -1035,6 +1035,7 @@ class BelongingsView extends ItemView {
     const numText = `NO.${pad2(idx + 1)} — ${M.categoryLabel(item)}`;
     if (s.numText !== numText) {
       s.num.textContent = numText;
+      s.num.title = M.categoryLabel(item);
       s.numText = numText;
     }
 
