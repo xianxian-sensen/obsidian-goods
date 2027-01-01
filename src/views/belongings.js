@@ -241,7 +241,7 @@ class BelongingsView extends ItemView {
     const countNote = h('p', { class: 'guwu-count-note' });
     const errorBox = h('div', { class: 'guwu-error', role: 'alert', hidden: true });
     const grid = h('div', { class: 'guwu-grid' });
-    const undoBar = h('div', { class: 'guwu-undo-bar', role: 'status', hidden: true });
+    const undoBar = h('div', { class: 'guwu-undo-bar', role: 'status', 'aria-live': 'polite', hidden: true });
     const mobileAddBtn = h('button', { type: 'button', class: 'guwu-mobile-add', text: '＋ 记一笔' });
 
     root.appendChild(mobileHead);

@@ -390,12 +390,12 @@
 }
 
 .guwu-root .guwu-card.off{
-  opacity: 0.45;
+  border-color: var(--guwu-muted);
   box-shadow: 4px 4px 0 var(--guwu-line);
 }
 
 .guwu-root .guwu-card.off::before{
-  background: var(--guwu-line);
+  background: var(--guwu-muted);
 }
 
 .guwu-root .guwu-card:hover{
@@ -960,7 +960,7 @@
 .guwu-root .guwu-undo-bar{
   position: sticky;
   bottom: 12px;
-  z-index: 40;
+  z-index: 90;
   display: flex;
   align-items: center;
   justify-content: space-between;

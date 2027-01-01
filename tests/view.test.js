@@ -714,6 +714,7 @@ test('详情四态流转与撤销：恢复旧状态、status_at、exit_date/sold
     assert.equal(now.sold_price, 1500);
     assert.equal(now.status_at, before.status_at);
     assert.equal(root.querySelector('.guwu-undo-bar').hidden, true);
+    assert.ok(root.querySelector('.guwu-detail-panel'), '详情里的撤销不应关掉详情');
     const parsed = parseBelongings(ctx.vault.files.get(DATA_PATH).content);
     assert.equal(parsed.items.find((it) => it.id === 'b-s1').sold_price, 1500);
   } finally {
@@ -1301,4 +1302,10 @@ test('无结果空态：只筛选时不提清除搜索，有搜索词时提示�
   } finally {
     await cleanup(ctx);
   }
+});
+
+test('样式：撤销条层级高于弹窗与确认框，离场卡不再整体降透明度', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
+  assert.match(css, /\.guwu-undo-bar\{[^}]*z-index:\s*90/);
+  assert.doesNotMatch(css, /\.guwu-card\.off\{[^}]*opacity/);
 });
