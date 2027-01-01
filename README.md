@@ -2,7 +2,7 @@
 
 把物品登记成一页可读的 Markdown：花了多少钱、陪了你多少天、现在还在不在。
 
-**独立 Obsidian 插件** · id `goods` · 当前版本 `0.1.9` · Obsidian ≥ `1.5.0` · 桌面端 / 移动端 · 数据文件 `记录/goods.md`
+**独立 Obsidian 插件** · id `goods` · 当前版本 `0.1.10` · Obsidian ≥ `1.5.0` · 桌面端 / 移动端 · 数据文件 `记录/goods.md`
 
 <p>
   <img src="assets/preview-desktop.png" alt="goods 桌面端主界面" width="760">
@@ -31,7 +31,7 @@ goods 是一个自用的物品台账：登记买回来的东西，记下原价�
 
 ### 手动安装
 
-1. 从 [Releases](https://github.com/xianxian-sensen/obsidian-goods/releases) 下载最新版 `obsidian-goods-0.1.9.zip`（或分别下载 `main.js`、`manifest.json`、`styles.css`）。
+1. 从 [Releases](https://github.com/xianxian-sensen/obsidian-goods/releases) 下载最新版 `obsidian-goods-0.1.10.zip`（或分别下载 `main.js`、`manifest.json`、`styles.css`）。
 2. 解压到仓库里的 `.obsidian/plugins/goods/`，确保该目录下直接有 `main.js`、`manifest.json`、`styles.css` 三个文件。
 3. 打开 Obsidian → 设置 → 第三方插件 → 关闭安全模式 → 启用 **goods**。
 4. 命令面板（`Ctrl/Cmd + P`）执行 **`打开 goods`**。
@@ -130,6 +130,17 @@ npm run check     # 版本号、构建产物与依赖检查
 ```
 
 ## 更新日志
+
+### 0.1.10 — 可访问性与可读性修复
+
+- 撤销条层级提高到弹窗之上；详情里改状态后点撤销，状态恢复且详情不关闭。
+- 离场卡取消整体透明度，改用弱化边框、左色条与投影，文字保持可读。
+- 浅色主题调深 muted / accent 令牌，普通文字与主按钮文字对比度达到 4.5:1 以上。
+- 错误态且没有旧数据时只显示错误卡，不再叠空库与 0 值区域。
+- 修复 `prefers-reduced-motion` CSS 写法，系统开启减少动态效果时规则生效。
+- 长价格与长分类不再撑破卡片；分类序号行单行省略，完整分类保留在 `title`。
+- 弹窗补焦点管理：打开后聚焦弹窗内、Tab 困在弹窗内、背景设 `inert`、关闭归还到触发元素。
+- 卡片补鼠标手型和键盘焦点框。
 
 ### 0.1.9 — 界面文案审校
 
