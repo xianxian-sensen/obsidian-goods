@@ -127,7 +127,6 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('金额单位')
-      .setDesc('所有金额显示的单位。')
       .addDropdown((d) => {
         for (const u of AMOUNT_UNITS) d.addOption(u, u);
         d.setValue(this.plugin.settings.amountUnit)
@@ -141,7 +140,6 @@ class GuwuSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('新增物品默认状态')
-      .setDesc('记一笔时默认选中的状态。')
       .addDropdown((d) => d
         .addOption('使用中', '使用中')
         .addOption('闲置', '闲置')

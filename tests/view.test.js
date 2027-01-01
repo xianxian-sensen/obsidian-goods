@@ -855,6 +855,7 @@ test('设置页：分组与各项下拉，改动写入 settings 并调用 saveSe
     tab.display();
     const names = [...tab.containerEl.querySelectorAll('.setting-item-name')].map((el) => el.textContent);
     assert.deepEqual(names, ['外观', '皮肤', '明暗', '显示', '默认状态筛选', '默认排序', '金额单位', '记一笔', '新增物品默认状态']);
+    assert.deepEqual([...tab.containerEl.querySelectorAll('.setting-item-description')].map((el) => el.textContent), ['自动会跟随 Obsidian 的明暗切换。']);
     const items = [...tab.containerEl.querySelectorAll('.setting-item')];
     assert.equal(items.filter((el) => el.querySelector('select')).length, 6);
 
@@ -1331,6 +1332,8 @@ test('错误态：文件格式有误且没有旧数据时，只显示错误卡�
     assert.equal(root.querySelector('.guwu-mobile-add').hidden, true);
     assert.equal(root.querySelector('.guwu-empty'), null);
     assert.equal(root.querySelectorAll('.guwu-card').length, 0);
+    assert.equal(errorBox.textContent.includes('请手动修正'), false);
+    assert.ok(errorBox.textContent.includes('未写入任何内容'));
   } finally {
     await cleanup(ctx);
   }
@@ -1411,4 +1414,17 @@ test('卡片与焦点样式：卡片有手型与键盘焦点框', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
   assert.match(css, /\.guwu-card\{[^}]*cursor:\s*pointer/);
   assert.match(css, /\.guwu-card:focus-visible\{[^}]*outline:\s*2px solid var\(--guwu-accent\)/);
+});
+
+test('表单占位只给示例，不再写规则说明', async () => {
+  const ctx = makeContext({ items: [] });
+  try {
+    await ctx.view.onOpen();
+    ctx.view.contentEl.querySelector('.guwu-btn-add').click();
+    const panel = ctx.view.contentEl.querySelector('.guwu-form-panel');
+    assert.equal(panel.querySelector('input[aria-label="分类"]').getAttribute('placeholder'), '例如：数码');
+    assert.equal(panel.querySelector('input[aria-label="转卖售价"]').getAttribute('placeholder'), '例如：800');
+  } finally {
+    await cleanup(ctx);
+  }
 });

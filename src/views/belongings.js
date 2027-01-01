@@ -873,7 +873,7 @@ class BelongingsView extends ItemView {
     box.appendChild(h('strong', { class: 'guwu-error-title', text: isParse ? '记录文件格式有误' : '记录文件读取失败' }));
     box.appendChild(h('p', { class: 'guwu-error-text', text: message }));
     if (isParse) {
-      box.appendChild(h('p', { class: 'guwu-error-text', text: '未写入任何内容，请手动修正后再重新加载。' }));
+      box.appendChild(h('p', { class: 'guwu-error-text', text: '未写入任何内容。' }));
     }
     box.appendChild(h('button', { type: 'button', class: 'guwu-error-reload', text: '重新加载' }));
   }
@@ -1649,7 +1649,7 @@ class BelongingsView extends ItemView {
     dateInput.value = initial.purchase_date;
 
     const categoryInput = h('input', {
-      type: 'text', class: 'guwu-input', placeholder: '可不填，输入可联想历史分类', 'aria-label': '分类', autocomplete: 'off',
+      type: 'text', class: 'guwu-input', placeholder: '例如：数码', 'aria-label': '分类', autocomplete: 'off',
     });
     categoryInput.value = initial.category;
     const suggestList = h('div', { class: 'guwu-suggest-list', hidden: true });
@@ -1679,7 +1679,7 @@ class BelongingsView extends ItemView {
     const exitDateInput = h('input', { type: 'date', class: 'guwu-input', 'aria-label': '出离日期', max: today });
     exitDateInput.value = initial.exit_date;
     const soldInput = h('input', {
-      type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '留空不记售价', 'aria-label': '转卖售价',
+      type: 'number', class: 'guwu-input', min: '0', step: '0.01', placeholder: '例如：800', 'aria-label': '转卖售价',
     });
     soldInput.value = initial.sold_price;
 
