@@ -2,9 +2,9 @@
 .guwu-root {
   --guwu-paper: #fcfcfb;
   --guwu-ink: #1a1a1a;
-  --guwu-muted: #8a867e;
+  --guwu-muted: #6f6b63;
   --guwu-line: #e2ded5;
-  --guwu-accent: #d9482b;
+  --guwu-accent: #bf3a1f;
   --guwu-on-accent: #ffffff;
   box-sizing: border-box;
   min-height: 100%;

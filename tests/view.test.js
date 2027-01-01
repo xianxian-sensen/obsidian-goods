@@ -240,10 +240,13 @@ function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function makeContext({ items = [], settings = {}, themeDark = false } = {}) {
+function makeContext({ items = [], settings = {}, themeDark = false, rawContent = null } = {}) {
   document.body.className = themeDark ? 'theme-dark' : 'theme-light';
   const vault = new FakeVault();
-  if (items.length) {
+  if (rawContent !== null) {
+    vault.folders.add('记录');
+    vault.files.set(DATA_PATH, { path: DATA_PATH, content: rawContent });
+  } else if (items.length) {
     vault.folders.add('记录');
     vault.files.set(DATA_PATH, { path: DATA_PATH, content: fileWith(items) });
   }
@@ -1308,4 +1311,33 @@ test('样式：撤销条层级高于弹窗与确认框，离场卡不再整体�
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
   assert.match(css, /\.guwu-undo-bar\{[^}]*z-index:\s*90/);
   assert.doesNotMatch(css, /\.guwu-card\.off\{[^}]*opacity/);
+});
+
+test('错误态：文件格式有误且没有旧数据时，只显示错误卡，不叠空库和 0 值区域', async () => {
+  const bad = '# 归物\n\n- 坏块 <!-- 归物:b-bad -->\n  - 原价：abc\n';
+  const ctx = makeContext({ rawContent: bad });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const errorBox = root.querySelector('.guwu-error');
+    assert.equal(errorBox.hidden, false);
+    assert.ok(errorBox.querySelector('.guwu-error-title').textContent.includes('格式有误'));
+    assert.equal(root.querySelector('.guwu-hero').hidden, true);
+    assert.equal(root.querySelector('.guwu-chips').hidden, true);
+    assert.equal(root.querySelector('.guwu-tools').hidden, true);
+    assert.equal(root.querySelector('.guwu-count-note').hidden, true);
+    assert.equal(root.querySelector('.guwu-grid').hidden, true);
+    assert.equal(root.querySelector('.guwu-mobile-head').hidden, true);
+    assert.equal(root.querySelector('.guwu-mobile-add').hidden, true);
+    assert.equal(root.querySelector('.guwu-empty'), null);
+    assert.equal(root.querySelectorAll('.guwu-card').length, 0);
+  } finally {
+    await cleanup(ctx);
+  }
+});
+
+test('浅色主题令牌：muted 与 accent 达到普通文字对比度要求', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'base.css'), 'utf8');
+  assert.match(css, /--guwu-muted:\s*#6f6b63/);
+  assert.match(css, /--guwu-accent:\s*#bf3a1f/);
 });

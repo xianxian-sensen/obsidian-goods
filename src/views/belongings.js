@@ -258,7 +258,7 @@ class BelongingsView extends ItemView {
     this.contentEl.appendChild(root);
 
     this._refs = {
-      root, mobileHead, stampCount, stampMeta,
+      root, mobileHead, stampCount, stampMeta, hero, tools,
       heroTitle, slogan, kpis, chips, searchInput, searchClear, yearSelect, sortWrap,
       mobileSort, sortTrigger, sortMenu, addBtn, mobileAddBtn,
       countNote, errorBox, grid, undoBar,
@@ -497,6 +497,12 @@ class BelongingsView extends ItemView {
     const intro = !silent && !listOnly && !this._didIntro;
     this.applyTheme();
     const vm = this._viewModel({ listOnly });
+    const errorOnly = !!this.state.error && vm.items.length === 0;
+    this._setErrorOnly(errorOnly);
+    if (errorOnly) {
+      this._renderError();
+      return;
+    }
     // 列表局部渲染的前提是物品列表和日期都没变；跨天或数据变更时退回完整渲染，避免 KPI / 印章头停在旧值
     const mustFull = !listOnly || !vm.reuse;
     if (mustFull) {
@@ -836,6 +842,19 @@ class BelongingsView extends ItemView {
 
   _renderCountNote(vm) {
     this._refs.countNote.textContent = `${this.state.filter} · ${vm.list.length} 件`;
+  }
+
+  _setErrorOnly(on) {
+    const r = this._refs;
+    if (!r || !r.root) return;
+    r.root.classList.toggle('is-error-only', on);
+    for (const el of [r.mobileHead, r.hero, r.chips, r.tools, r.countNote, r.grid, r.mobileAddBtn]) {
+      if (el) el.hidden = on;
+    }
+    if (on && r.grid) {
+      this._motion.cancelWithin(r.grid);
+      clear(r.grid);
+    }
   }
 
   _renderError() {
