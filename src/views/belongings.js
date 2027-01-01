@@ -185,7 +185,7 @@ class BelongingsView extends ItemView {
   }
 
   _buildSkeleton() {
-    const root = h('div', { class: 'guwu-root' });
+    const root = h('div', { class: 'guwu-root', tabindex: '-1' });
     root.setAttribute('data-guwu-skin', 'C');
 
     const stampCount = h('div', { class: 'guwu-stamp-count' });
@@ -350,6 +350,7 @@ class BelongingsView extends ItemView {
     r.grid.addEventListener('click', (e) => {
       const card = e.target && e.target.closest ? e.target.closest('.guwu-card') : null;
       if (!card) return;
+      if (typeof card.focus === 'function') card.focus({ preventScroll: true });
       this.openDetail(card.getAttribute('data-id'));
     });
 
@@ -1159,15 +1160,88 @@ class BelongingsView extends ItemView {
       entry.destroy();
     }
     this._detailEntry = null;
+    this._syncOverlayLayers();
+  }
+
+  _focusableIn(panel) {
+    if (!panel || typeof panel.querySelectorAll !== 'function') return [];
+    return [...panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getAttribute('aria-hidden') !== 'true');
+  }
+
+  _focusInitial(entry) {
+    if (!entry || !entry.panel) return;
+    const list = this._focusableIn(entry.panel);
+    if (list.length) list[0].focus();
+    else if (typeof entry.panel.focus === 'function') entry.panel.focus();
+  }
+
+  _setOverlayInert(el, on) {
+    if (!el) return;
+    if (on) {
+      el.setAttribute('inert', '');
+      el.setAttribute('aria-hidden', 'true');
+    } else {
+      el.removeAttribute('inert');
+      if (el.getAttribute('aria-hidden') === 'true') el.removeAttribute('aria-hidden');
+    }
+  }
+
+  // 弹窗打开时把背景设为 inert，只有最上层弹窗可交互；撤销条保持可点，避免刚改完状态就点不到撤销
+  _syncOverlayLayers() {
+    const root = this._refs && this._refs.root;
+    if (!root) return;
+    const top = this._topOverlay();
+    for (const child of [...root.children]) {
+      if (!child) continue;
+      if (child.classList.contains('guwu-overlay')) {
+        this._setOverlayInert(child, !!top && child !== top.overlay);
+      } else if (child.classList.contains('guwu-undo-bar')) {
+        this._setOverlayInert(child, false);
+      } else {
+        this._setOverlayInert(child, !!top);
+      }
+    }
+  }
+
+  _restoreOverlayFocus(entry) {
+    if (!entry) return;
+    const top = this._topOverlay();
+    const opener = entry.opener;
+    const canFocus = (el) => !!(el && el.isConnected && typeof el.focus === 'function' && el !== document.body);
+    if (top) {
+      if (canFocus(opener) && top.panel.contains(opener)) opener.focus();
+      else if (typeof top.panel.focus === 'function') top.panel.focus();
+      return;
+    }
+    if (canFocus(opener)) {
+      opener.focus();
+      return;
+    }
+    const add = this._refs && this._refs.addBtn;
+    if (canFocus(add) && !add.closest('[hidden]')) {
+      add.focus();
+      return;
+    }
+    const mobileAdd = this._refs && this._refs.mobileAddBtn;
+    if (canFocus(mobileAdd) && !mobileAdd.closest('[hidden]')) {
+      mobileAdd.focus();
+      return;
+    }
+    const root = this._refs && this._refs.root;
+    if (root && typeof root.focus === 'function') root.focus();
   }
 
   _openOverlay({ overlayClass = '', panelClass = '', ariaLabel = '' } = {}) {
+    const active = document.activeElement;
+    const opener = active && active !== document.body ? active : null;
     const overlay = h('div', { class: 'guwu-overlay ' + overlayClass });
     const panel = h('div', {
       class: 'guwu-modal-panel ' + panelClass,
       role: 'dialog',
       'aria-modal': 'true',
       'aria-label': ariaLabel || 'goods 弹窗',
+      tabindex: '-1',
     });
     overlay.appendChild(panel);
     const root = this._refs.root;
@@ -1175,11 +1249,37 @@ class BelongingsView extends ItemView {
     const entry = {
       overlay,
       panel,
+      opener,
       requestClose: () => this._removeOverlay(entry),
+      focusInitial: () => this._focusInitial(entry),
       destroy: () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); },
     };
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) entry.requestClose();
+    });
+    overlay.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || this._topOverlay() !== entry) return;
+      const list = this._focusableIn(panel);
+      if (!list.length) {
+        e.preventDefault();
+        panel.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const current = document.activeElement;
+      if (!panel.contains(current) || current === panel) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+      if (e.shiftKey && current === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+      }
     });
     this._motion.animate(overlay, [
       { opacity: '0' },
@@ -1194,11 +1294,20 @@ class BelongingsView extends ItemView {
       { opacity: '1' },
     ], { duration: DUR.micro, easing: 'ease-out', fill: 'none', replace: false });
     this._overlays.push(entry);
+    this._syncOverlayLayers();
+    if (typeof panel.focus === 'function') panel.focus({ preventScroll: true });
+    Promise.resolve().then(() => {
+      if (!this._overlays.includes(entry) || this._topOverlay() !== entry) return;
+      const focused = document.activeElement;
+      if (focused && focused !== panel && panel.contains(focused)) return;
+      entry.focusInitial();
+    });
     return entry;
   }
 
   _removeOverlay(entry) {
     if (!entry) return;
+    const wasTop = this._topOverlay() === entry;
     const idx = this._overlays.indexOf(entry);
     if (idx >= 0) this._overlays.splice(idx, 1);
     if (this._detailEntry === entry) {
@@ -1207,6 +1316,8 @@ class BelongingsView extends ItemView {
     }
     this._motion.cancelWithin(entry.overlay);
     entry.destroy();
+    this._syncOverlayLayers();
+    if (wasTop) this._restoreOverlayFocus(entry);
   }
 
   _topOverlay() {

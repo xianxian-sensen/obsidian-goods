@@ -1365,3 +1365,50 @@ test('长价格与长分类：分类序号行有完整 title，价格与减少�
     await cleanup(ctx);
   }
 });
+
+test('弹窗焦点管理：打开聚焦弹窗内、Tab 困住、关闭归还到触发卡片，背景设 inert', async () => {
+  const ctx = makeContext({ items: fixtureItems() });
+  try {
+    await ctx.view.onOpen();
+    const root = ctx.view.contentEl;
+    const card = cardById(root, 'b-k1');
+    card.focus();
+    assert.equal(document.activeElement, card);
+    card.click();
+    await tick();
+    const panel = root.querySelector('.guwu-detail-panel');
+    assert.ok(panel);
+    assert.equal(panel.getAttribute('tabindex'), '-1');
+    assert.ok(panel.contains(document.activeElement));
+    assert.equal(root.querySelector('.guwu-grid').hasAttribute('inert'), true);
+    assert.equal(root.querySelector('.guwu-grid').getAttribute('aria-hidden'), 'true');
+    assert.equal(root.querySelector('.guwu-undo-bar').hasAttribute('inert'), false);
+
+    const buttons = [...panel.querySelectorAll('button:not([disabled])')];
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    last.focus();
+    const forward = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    last.dispatchEvent(forward);
+    assert.equal(forward.defaultPrevented, true);
+    assert.equal(document.activeElement, first);
+    const backward = new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    first.dispatchEvent(backward);
+    assert.equal(backward.defaultPrevented, true);
+    assert.equal(document.activeElement, last);
+
+    panel.querySelector('.guwu-modal-close').click();
+    assert.equal(root.querySelector('.guwu-detail-panel'), null);
+    assert.equal(document.activeElement, card);
+    assert.equal(root.querySelector('.guwu-grid').hasAttribute('inert'), false);
+    assert.equal(root.querySelector('.guwu-grid').hasAttribute('aria-hidden'), false);
+  } finally {
+    await cleanup(ctx);
+  }
+});
+
+test('卡片与焦点样式：卡片有手型与键盘焦点框', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'styles', 'belongings.css'), 'utf8');
+  assert.match(css, /\.guwu-card\{[^}]*cursor:\s*pointer/);
+  assert.match(css, /\.guwu-card:focus-visible\{[^}]*outline:\s*2px solid var\(--guwu-accent\)/);
+});

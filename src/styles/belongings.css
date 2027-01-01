@@ -359,6 +359,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  cursor: pointer;
   min-height: 190px;
   padding: 12px 14px 14px;
   border: 2px solid var(--guwu-ink);
@@ -366,6 +367,15 @@
   background: var(--guwu-paper);
   box-shadow: 4px 4px 0 var(--guwu-ink);
   color: var(--guwu-ink);
+}
+
+.guwu-root .guwu-card:focus-visible{
+  outline: 2px solid var(--guwu-accent);
+  outline-offset: 2px;
+}
+
+.guwu-root:focus{
+  outline: none;
 }
 
 .guwu-root .guwu-card::before{
